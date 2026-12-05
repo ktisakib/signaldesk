@@ -15,7 +15,6 @@ import {
   Radio,
   RefreshCw,
   Search,
-  Share2,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -30,9 +29,6 @@ import {
   filterAndSortTvs,
   findHostMatchedTv,
   getBrowserPlaybackUrl,
-  getCustomDomainIptvUrl,
-  isIpAddress,
-  resolvePortalBrand,
   type TvFilter,
   type TvStation,
 } from "@/lib/tv";
@@ -297,7 +293,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
     if (typeof window === "undefined") return null;
     return new URLSearchParams(window.location.search).get("tv");
   });
-  const [useCustomDomain, setUseCustomDomain] = useState(false);
   const [theaterRetry, setTheaterRetry] = useState(0);
   const [theaterState, setTheaterState] = useState<StreamFatalState>("ok");
   const [cardStates, setCardStates] = useState<Record<string, StreamFatalState>>({});
@@ -340,7 +335,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
     const onPopState = () => {
       const param = new URLSearchParams(window.location.search).get("tv");
       setSelectedTvId(param);
-      setUseCustomDomain(false);
       setTheaterState("ok");
     };
     window.addEventListener("popstate", onPopState);
@@ -395,8 +389,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
     [activeStations, selectedTv],
   );
 
-  const brand = useMemo(() => resolvePortalBrand(hostname), [hostname]);
-
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.title = selectedTv
@@ -406,7 +398,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
 
   const selectTv = useCallback((tvId: string | null) => {
     setSelectedTvId(tvId);
-    setUseCustomDomain(false);
     setTheaterState("ok");
     setTheaterRetry(0);
     if (typeof window !== "undefined") {
@@ -446,18 +437,9 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
     return ids;
   }, [selectedTv, visibleStations]);
 
-  const customDomainUrl = selectedTv ? getCustomDomainIptvUrl(selectedTv) : null;
   const theaterPlaybackUrl = selectedTv
-    ? getBrowserPlaybackUrl(selectedTv, origin, useCustomDomain && !!customDomainUrl)
+    ? getBrowserPlaybackUrl(selectedTv, origin, false)
     : "";
-
-  const sharePageUrl = useMemo(() => {
-    if (!selectedTv) return "";
-    if (typeof window !== "undefined" && !isIpAddress(window.location.hostname)) {
-      return `${window.location.origin}/?tv=${encodeURIComponent(selectedTv.id)}`;
-    }
-    return `/?tv=${encodeURIComponent(selectedTv.id)}`;
-  }, [selectedTv]);
 
   return (
     <div className="tv-portal">
@@ -515,12 +497,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
               )}
             </div>
 
-            <div className={`tv-live-pill ${liveCount === 0 ? "is-idle" : ""}`}>
-              <span className={`tv-dot ${liveCount > 0 ? "is-live" : "is-off"}`} />
-              <span>{liveCount} On Air</span>
-            </div>
-
-            {selectedTv ? (
+            {selectedTv && (
               <button
                 type="button"
                 className="tv-btn is-primary"
@@ -529,19 +506,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                 <ArrowLeft className="size-3.5" />
                 <span>All TVs</span>
               </button>
-            ) : featuredLiveTv ? (
-              <button
-                type="button"
-                className="tv-btn is-primary"
-                onClick={() => selectTv(featuredLiveTv.id)}
-              >
-                <Play className="size-3.5 fill-current" />
-                <span>Watch Live</span>
-              </button>
-            ) : (
-              <a href="#live-tv" className="tv-btn is-primary">
-                <span>Browse TVs</span>
-              </a>
             )}
           </div>
         </div>
@@ -665,52 +629,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                       </p>
                     </div>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {customDomainUrl && (
-                      <button
-                        type="button"
-                        className={`tv-btn ${useCustomDomain ? "is-primary" : ""}`}
-                        onClick={() => {
-                          setUseCustomDomain((v) => !v);
-                          setTheaterState("ok");
-                          setTheaterRetry((n) => n + 1);
-                        }}
-                      >
-                        <Radio className="size-3.5" />
-                        <span>{useCustomDomain ? "Primary Feed" : "Direct Feed"}</span>
-                      </button>
-                    )}
-
-                    {selectedTv.online && (
-                      <button
-                        type="button"
-                        className="tv-btn"
-                        onClick={() => {
-                          setTheaterState("ok");
-                          setTheaterRetry((n) => n + 1);
-                        }}
-                      >
-                        <RefreshCw className="size-3.5" />
-                        <span>Reload</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      className="tv-btn"
-                      onClick={() => copyText(sharePageUrl, `share-${selectedTv.id}`)}
-                    >
-                      {copiedKey === `share-${selectedTv.id}` ? (
-                        <Check className="size-3.5 text-[#ed1c24]" />
-                      ) : (
-                        <Share2 className="size-3.5" />
-                      )}
-                      <span>
-                        {copiedKey === `share-${selectedTv.id}` ? "Link Copied" : "Share TV"}
-                      </span>
-                    </button>
-                  </div>
                 </div>
               </div>
 
@@ -827,7 +745,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
               <div>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#fef2f2] border border-[#fecaca] text-xs font-bold text-[#ed1c24]">
                   <span className="tv-dot is-live" />
-                  <span>{brand.title === "Live TV" ? "Live Digital Television" : brand.title}</span>
+                  <span>Live Digital Television</span>
                 </div>
 
                 <h1 className="tv-hero-title">
@@ -908,23 +826,13 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                         </span>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between gap-3 pt-4 px-1">
-                      <div>
-                        <div className="text-xs font-semibold text-[#ed1c24] uppercase tracking-wider">
-                          Featured Live Broadcast
-                        </div>
-                        <div className="text-base font-bold text-[#18181b] mt-0.5">
-                          {featuredLiveTv.name}
-                        </div>
+                    <div className="pt-4 px-1">
+                      <div className="text-xs font-semibold text-[#ed1c24] uppercase tracking-wider">
+                        Featured Live Broadcast
                       </div>
-                      <button
-                        type="button"
-                        className="tv-btn is-primary"
-                        onClick={() => selectTv(featuredLiveTv.id)}
-                      >
-                        <span>Watch Now</span>
-                        <ArrowRight className="size-3.5" />
-                      </button>
+                      <div className="text-base font-bold text-[#18181b] mt-0.5">
+                        {featuredLiveTv.name}
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -1052,24 +960,22 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                       <article
                         key={tv.id}
                         className={`tv-card ${tv.online ? "is-live" : ""}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Watch ${tv.name}`}
+                        onClick={() => selectTv(tv.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            selectTv(tv.id);
+                          }
+                        }}
                         onMouseEnter={() => setHoveredTvId(tv.id)}
                         onMouseLeave={() =>
                           setHoveredTvId((current) => (current === tv.id ? null : current))
                         }
                       >
-                        <div
-                          className="tv-screen"
-                          role="button"
-                          tabIndex={0}
-                          aria-label={`Watch ${tv.name}`}
-                          onClick={() => selectTv(tv.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              selectTv(tv.id);
-                            }
-                          }}
-                        >
+                        <div className="tv-screen">
                           <div className="tv-screen-badges">
                             <span className={`tv-badge ${tv.online ? "is-live" : "is-off"}`}>
                               <span className={`tv-dot ${tv.online ? "is-live" : "is-off"}`} />
@@ -1120,12 +1026,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                               {tv.name.slice(0, 2).toUpperCase()}
                             </div>
                             <div className="min-w-0">
-                              <h3
-                                className="tv-card-title"
-                                onClick={() => selectTv(tv.id)}
-                              >
-                                {tv.name}
-                              </h3>
+                              <h3 className="tv-card-title">{tv.name}</h3>
                               <div className="tv-card-status">
                                 <span
                                   className={`tv-dot ${tv.online ? "is-live" : "is-off"}`}
@@ -1138,15 +1039,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                               </div>
                             </div>
                           </div>
-
-                          <button
-                            type="button"
-                            className={`tv-btn h-9 px-3.5 text-xs ${tv.online ? "is-primary" : ""}`}
-                            onClick={() => selectTv(tv.id)}
-                          >
-                            <Play className="size-3 fill-current" />
-                            <span>Watch</span>
-                          </button>
                         </div>
                       </article>
                     );

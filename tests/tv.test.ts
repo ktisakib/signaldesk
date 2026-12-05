@@ -189,6 +189,9 @@ test("public TV landing page hides relay gateway, admin routes, IP addresses, an
     assert.doesNotMatch(source, /\bgateway\b/i);
   }
 
+  assert.doesNotMatch(portalSource, /Live Wall|Playlist \(\.m3u\)|Relay Admin|\bShare TV\b/);
+  assert.doesNotMatch(portalSource, /https:\/\/[^\s"`']*streams|index\.m3u8/);
+
   // Ensure no non-loopback server IPv4 literals exist anywhere in src/.
   const srcRoot = new URL("../src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
   for (const file of collectFiles(srcRoot)) {
