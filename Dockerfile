@@ -4,6 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY astro.config.mjs tsconfig.json components.json ./
+COPY public ./public
 COPY src ./src
 COPY server ./server
 RUN npm run build

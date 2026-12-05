@@ -305,8 +305,8 @@ export default function RelayConnection() {
         <article
           className="panel relay-panel"
           style={{
-            background: "#141a17",
-            border: "1px solid #232c26",
+            background: "#18191c",
+            border: "1px solid #2c2d32",
             borderRadius: "12px",
             padding: "24px",
           }}
@@ -326,11 +326,11 @@ export default function RelayConnection() {
                   width: "36px",
                   height: "36px",
                   borderRadius: "8px",
-                  background: live ? "#163321" : "#1c2520",
-                  border: `1px solid ${live ? "#2f5c3d" : "#2d3b31"}`,
+                  background: live ? "rgba(237, 28, 36, 0.18)" : "#222328",
+                  border: `1px solid ${live ? "#ed1c24" : "#34353c"}`,
                   display: "grid",
                   placeItems: "center",
-                  color: live ? "#4ade80" : "#b5edce",
+                  color: live ? "#ed1c24" : "#ed1c24",
                 }}
               >
                 <Radio size={20} />
@@ -340,13 +340,13 @@ export default function RelayConnection() {
                   style={{
                     fontSize: "17px",
                     fontWeight: "650",
-                    color: "#f0f5f2",
+                    color: "#ffffff",
                     margin: 0,
                   }}
                 >
                   Channel: {draft.channelName}
                 </h2>
-                <div style={{ fontSize: "12px", color: "#819387" }}>
+                <div style={{ fontSize: "12px", color: "#939598" }}>
                   Server: {draft.host}:{draft.port} (SRT)
                 </div>
               </div>
@@ -361,11 +361,11 @@ export default function RelayConnection() {
                 fontWeight: "600",
                 letterSpacing: "0.04em",
                 background: live
-                  ? "rgba(34, 197, 94, 0.15)"
+                  ? "rgba(237, 28, 36, 0.16)"
                   : "rgba(148, 163, 184, 0.1)",
-                color: live ? "#4ade80" : "#94a3b8",
+                color: live ? "#ed1c24" : "#94a3b8",
                 border: `1px solid ${
-                  live ? "rgba(34, 197, 94, 0.3)" : "rgba(148, 163, 184, 0.2)"
+                  live ? "rgba(237, 28, 36, 0.35)" : "rgba(148, 163, 184, 0.2)"
                 }`,
               }}
             >
@@ -380,31 +380,31 @@ export default function RelayConnection() {
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
               gap: "12px",
-              background: "#111613",
+              background: "#121214",
               padding: "16px",
               borderRadius: "8px",
-              border: "1px solid #202923",
+              border: "1px solid #2c2d32",
               marginBottom: "20px",
             }}
           >
             <div>
-              <span style={{ fontSize: "11px", color: "#74877b", display: "block" }}>
+              <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
                 CHANNEL ID
               </span>
-              <strong style={{ fontSize: "13px", color: "#e8ede9", fontFamily: "monospace" }}>
+              <strong style={{ fontSize: "13px", color: "#ffffff", fontFamily: "monospace" }}>
                 {draft.channelName}
               </strong>
             </div>
             <div>
-              <span style={{ fontSize: "11px", color: "#74877b", display: "block" }}>
+              <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
                 TRANSMISSION RELAY
               </span>
-              <strong style={{ fontSize: "13px", color: "#e8ede9", fontFamily: "monospace" }}>
+              <strong style={{ fontSize: "13px", color: "#ffffff", fontFamily: "monospace" }}>
                 {draft.host}:{draft.port}
               </strong>
             </div>
             <div>
-              <span style={{ fontSize: "11px", color: "#74877b", display: "block" }}>
+              <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
                 AUTHORIZATION
               </span>
               {isAdminConnection ? (
@@ -421,13 +421,13 @@ export default function RelayConnection() {
                   <ShieldCheck size={14} /> Admin Direct Mode (No License Needed)
                 </span>
               ) : (
-                <span style={{ fontSize: "12px", color: "#86efac", fontWeight: "600" }}>
+                <span style={{ fontSize: "12px", color: "#d4d4d8", fontWeight: "600" }}>
                   ✓ Licensed Broadcaster
                 </span>
               )}
             </div>
             <div>
-              <span style={{ fontSize: "11px", color: "#74877b", display: "block" }}>
+              <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
                 PUBLIC PLAYBACK
               </span>
               <a
@@ -436,7 +436,7 @@ export default function RelayConnection() {
                 rel="noreferrer"
                 style={{
                   fontSize: "11px",
-                  color: "#b5edce",
+                  color: "#ed1c24",
                   textDecoration: "underline",
                   display: "inline-flex",
                   alignItems: "center",
@@ -461,8 +461,8 @@ export default function RelayConnection() {
                 )
               }
               style={{
-                background: active ? "#ef4444" : "#b5edce",
-                color: active ? "#ffffff" : "#0d1e15",
+                background: active ? "#ef4444" : "#ed1c24",
+                color: active ? "#ffffff" : "#ffffff",
                 fontWeight: "600",
                 minHeight: "40px",
                 padding: "0 20px",
@@ -488,7 +488,7 @@ export default function RelayConnection() {
                   "Relay web address reachable and channel registered. This does not verify the publishing key or live playback.",
                 )
               }
-              style={{ minHeight: "40px", borderColor: "#2b3930", color: "#cad8ce" }}
+              style={{ minHeight: "40px", borderColor: "#34353c", color: "#e4e4e7" }}
             >
               <RefreshCw size={14} style={{ marginRight: "6px" }} /> Test Connection
             </Button>
@@ -511,7 +511,7 @@ export default function RelayConnection() {
                   }, "Connection removed.");
                 }
               }}
-              style={{ marginLeft: "auto", color: "#7d8f82", minHeight: "40px" }}
+              style={{ marginLeft: "auto", color: "#939598", minHeight: "40px" }}
             >
               Change Channel / Reconnect
             </Button>
@@ -522,8 +522,8 @@ export default function RelayConnection() {
         <article
           className="panel relay-panel"
           style={{
-            background: "#141a17",
-            border: "1px solid #232c26",
+            background: "#18191c",
+            border: "1px solid #2c2d32",
             borderRadius: "12px",
             padding: "28px",
           }}
@@ -535,20 +535,20 @@ export default function RelayConnection() {
                   width: "38px",
                   height: "38px",
                   borderRadius: "8px",
-                  background: "#1c2520",
-                  border: "1px solid #2d3b31",
+                  background: "#222328",
+                  border: "1px solid #34353c",
                   display: "grid",
                   placeItems: "center",
-                  color: "#b5edce",
+                  color: "#ed1c24",
                 }}
               >
                 <Radio size={20} />
               </div>
               <div>
-                <h2 style={{ fontSize: "18px", fontWeight: "650", color: "#f0f5f2", margin: 0 }}>
+                <h2 style={{ fontSize: "18px", fontWeight: "650", color: "#ffffff", margin: 0 }}>
                   Transmission Server Connection
                 </h2>
-                <p style={{ fontSize: "12.5px", color: "#819387", margin: "2px 0 0" }}>
+                <p style={{ fontSize: "12.5px", color: "#939598", margin: "2px 0 0" }}>
                   Relay IP and server configuration are managed internally. Choose your role below.
                 </p>
               </div>
@@ -560,7 +560,7 @@ export default function RelayConnection() {
             style={{
               display: "flex",
               gap: "6px",
-              borderBottom: "1px solid #222b25",
+              borderBottom: "1px solid #2c2d32",
               marginBottom: "24px",
               flexWrap: "wrap",
             }}
@@ -574,8 +574,8 @@ export default function RelayConnection() {
                 fontWeight: "600",
                 background: "transparent",
                 border: "none",
-                borderBottom: `2px solid ${connectMethod === "client" ? "#b5edce" : "transparent"}`,
-                color: connectMethod === "client" ? "#b5edce" : "#809286",
+                borderBottom: `2px solid ${connectMethod === "client" ? "#ed1c24" : "transparent"}`,
+                color: connectMethod === "client" ? "#ed1c24" : "#939598",
                 cursor: "pointer",
                 display: "inline-flex",
                 alignItems: "center",
@@ -594,7 +594,7 @@ export default function RelayConnection() {
                 background: "transparent",
                 border: "none",
                 borderBottom: `2px solid ${connectMethod === "admin" ? "#f59e0b" : "transparent"}`,
-                color: connectMethod === "admin" ? "#f59e0b" : "#809286",
+                color: connectMethod === "admin" ? "#f59e0b" : "#939598",
                 cursor: "pointer",
                 display: "inline-flex",
                 alignItems: "center",
@@ -611,8 +611,8 @@ export default function RelayConnection() {
                 fontSize: "12px",
                 background: "transparent",
                 border: "none",
-                borderBottom: `2px solid ${connectMethod === "file" ? "#b5edce" : "transparent"}`,
-                color: connectMethod === "file" ? "#b5edce" : "#809286",
+                borderBottom: `2px solid ${connectMethod === "file" ? "#ed1c24" : "transparent"}`,
+                color: connectMethod === "file" ? "#ed1c24" : "#939598",
                 cursor: "pointer",
                 display: "inline-flex",
                 alignItems: "center",
@@ -629,8 +629,8 @@ export default function RelayConnection() {
                 fontSize: "12px",
                 background: "transparent",
                 border: "none",
-                borderBottom: `2px solid ${connectMethod === "manual" ? "#b5edce" : "transparent"}`,
-                color: connectMethod === "manual" ? "#b5edce" : "#809286",
+                borderBottom: `2px solid ${connectMethod === "manual" ? "#ed1c24" : "transparent"}`,
+                color: connectMethod === "manual" ? "#ed1c24" : "#939598",
                 cursor: "pointer",
                 display: "inline-flex",
                 alignItems: "center",
@@ -646,24 +646,24 @@ export default function RelayConnection() {
             <form onSubmit={activateLicense} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
               <div
                 style={{
-                  background: "rgba(181, 237, 206, 0.05)",
-                  border: "1px solid rgba(181, 237, 206, 0.15)",
+                  background: "rgba(237, 28, 36, 0.08)",
+                  border: "1px solid rgba(237, 28, 36, 0.25)",
                   padding: "14px 18px",
                   borderRadius: "8px",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-                  <Sparkles size={15} style={{ color: "#b5edce" }} />
-                  <strong style={{ fontSize: "13px", color: "#f0f5f2" }}>Zero Server Setup for Clients</strong>
+                  <Sparkles size={15} style={{ color: "#ed1c24" }} />
+                  <strong style={{ fontSize: "13px", color: "#ffffff" }}>Zero Server Setup for Clients</strong>
                 </div>
-                <p style={{ fontSize: "12px", color: "#8a9e91", margin: 0, lineHeight: "1.5" }}>
-                  Relay server (<code style={{ color: "#b5edce" }}>tv.pressmos.com:8890</code>) is configured internally. Simply select your channel and paste your license key.
+                <p style={{ fontSize: "12px", color: "#939598", margin: 0, lineHeight: "1.5" }}>
+                  Relay server (<code style={{ color: "#ed1c24" }}>tv.pressmos.com:8890</code>) is configured internally. Simply select your channel and paste your license key.
                 </p>
               </div>
 
               {/* Channel Selector */}
               <div>
-                <label style={{ fontSize: "12.5px", fontWeight: "600", color: "#c6d7cb", display: "block", marginBottom: "8px" }}>
+                <label style={{ fontSize: "12.5px", fontWeight: "600", color: "#e4e4e7", display: "block", marginBottom: "8px" }}>
                   Select Your Assigned Channel
                 </label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "10px" }}>
@@ -676,15 +676,15 @@ export default function RelayConnection() {
                         padding: "12px 14px",
                         textAlign: "left",
                         borderRadius: "8px",
-                        background: channelId === ch.id ? "#1d2922" : "#111613",
-                        border: `1.5px solid ${channelId === ch.id ? "#b5edce" : "#243228"}`,
+                        background: channelId === ch.id ? "rgba(237, 28, 36, 0.14)" : "#121214",
+                        border: `1.5px solid ${channelId === ch.id ? "#ed1c24" : "#2c2d32"}`,
                         cursor: "pointer",
-                        color: channelId === ch.id ? "#f0f5f2" : "#9caea2",
+                        color: channelId === ch.id ? "#ffffff" : "#a1a1aa",
                         transition: "all 0.15s ease",
                       }}
                     >
                       <strong style={{ fontSize: "13px", display: "block" }}>{ch.name}</strong>
-                      <span style={{ fontSize: "11px", color: "#718477", fontFamily: "monospace" }}>ID: {ch.id}</span>
+                      <span style={{ fontSize: "11px", color: "#71717a", fontFamily: "monospace" }}>ID: {ch.id}</span>
                     </button>
                   ))}
                 </div>
@@ -694,7 +694,7 @@ export default function RelayConnection() {
               <div>
                 <label
                   htmlFor="client-lic-key"
-                  style={{ fontSize: "12.5px", fontWeight: "600", color: "#c6d7cb", display: "block", marginBottom: "6px" }}
+                  style={{ fontSize: "12.5px", fontWeight: "600", color: "#e4e4e7", display: "block", marginBottom: "6px" }}
                 >
                   License Key
                 </label>
@@ -705,7 +705,7 @@ export default function RelayConnection() {
                   placeholder="Paste your client license key provided by the admin..."
                   value={licenseKey}
                   onChange={(e) => setLicenseKey(e.target.value)}
-                  style={{ background: "#111713", borderColor: "#253229", height: "42px" }}
+                  style={{ background: "#121214", borderColor: "#2c2d32", height: "42px" }}
                 />
               </div>
 
@@ -713,7 +713,7 @@ export default function RelayConnection() {
               <div>
                 <label
                   htmlFor="client-label"
-                  style={{ fontSize: "12px", fontWeight: "500", color: "#9caea2", display: "block", marginBottom: "6px" }}
+                  style={{ fontSize: "12px", fontWeight: "500", color: "#a1a1aa", display: "block", marginBottom: "6px" }}
                 >
                   Device Name / Station
                 </label>
@@ -722,17 +722,17 @@ export default function RelayConnection() {
                   placeholder="e.g. Broadcaster Laptop A"
                   value={deviceLabel}
                   onChange={(e) => setDeviceLabel(e.target.value)}
-                  style={{ background: "#111713", borderColor: "#253229" }}
+                  style={{ background: "#121214", borderColor: "#2c2d32" }}
                 />
               </div>
 
               {/* Installation ID Note */}
               <div
                 style={{
-                  background: "#111613",
+                  background: "#121214",
                   padding: "10px 14px",
                   borderRadius: "6px",
-                  border: "1px solid #1f2822",
+                  border: "1px solid #2c2d32",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
@@ -740,10 +740,10 @@ export default function RelayConnection() {
                 }}
               >
                 <div>
-                  <span style={{ fontSize: "11px", color: "#708377", display: "block" }}>
+                  <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
                     HARDWARE INSTALLATION ID
                   </span>
-                  <code style={{ fontSize: "11.5px", color: "#b5edce", fontFamily: "monospace" }}>
+                  <code style={{ fontSize: "11.5px", color: "#ed1c24", fontFamily: "monospace" }}>
                     {installation || "Detecting..."}
                   </code>
                 </div>
@@ -753,9 +753,9 @@ export default function RelayConnection() {
                     size="xs"
                     variant="outline"
                     onClick={copyInstallationId}
-                    style={{ borderColor: "#2b3930", color: "#c6d6cb" }}
+                    style={{ borderColor: "#34353c", color: "#e4e4e7" }}
                   >
-                    {copied ? <Check size={12} style={{ color: "#4ade80", marginRight: "4px" }} /> : <Copy size={12} style={{ marginRight: "4px" }} />}
+                    {copied ? <Check size={12} style={{ color: "#ed1c24", marginRight: "4px" }} /> : <Copy size={12} style={{ marginRight: "4px" }} />}
                     {copied ? "Copied" : "Copy"}
                   </Button>
                 )}
@@ -766,8 +766,8 @@ export default function RelayConnection() {
                   type="submit"
                   disabled={!connected || busy || !licenseKey.trim() || !channelId.trim()}
                   style={{
-                    background: "#b5edce",
-                    color: "#0d1e15",
+                    background: "#ed1c24",
+                    color: "#ffffff",
                     fontWeight: "600",
                     minHeight: "42px",
                     padding: "0 28px",
@@ -804,7 +804,7 @@ export default function RelayConnection() {
 
               {/* Admin Channel Selection */}
               <div>
-                <label style={{ fontSize: "12.5px", fontWeight: "600", color: "#c6d7cb", display: "block", marginBottom: "8px" }}>
+                <label style={{ fontSize: "12.5px", fontWeight: "600", color: "#e4e4e7", display: "block", marginBottom: "8px" }}>
                   Channel to Broadcast On
                 </label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "10px" }}>
@@ -817,15 +817,15 @@ export default function RelayConnection() {
                         padding: "12px 14px",
                         textAlign: "left",
                         borderRadius: "8px",
-                        background: adminChannel === ch.id ? "#292113" : "#111613",
-                        border: `1.5px solid ${adminChannel === ch.id ? "#f59e0b" : "#243228"}`,
+                        background: adminChannel === ch.id ? "#292113" : "#121214",
+                        border: `1.5px solid ${adminChannel === ch.id ? "#f59e0b" : "#2c2d32"}`,
                         cursor: "pointer",
-                        color: adminChannel === ch.id ? "#fde68a" : "#9caea2",
+                        color: adminChannel === ch.id ? "#fde68a" : "#a1a1aa",
                         transition: "all 0.15s ease",
                       }}
                     >
                       <strong style={{ fontSize: "13px", display: "block" }}>{ch.name}</strong>
-                      <span style={{ fontSize: "11px", color: "#718477", fontFamily: "monospace" }}>ID: {ch.id}</span>
+                      <span style={{ fontSize: "11px", color: "#71717a", fontFamily: "monospace" }}>ID: {ch.id}</span>
                     </button>
                   ))}
                 </div>
@@ -835,7 +835,7 @@ export default function RelayConnection() {
               <div>
                 <label
                   htmlFor="admin-token"
-                  style={{ fontSize: "12.5px", fontWeight: "600", color: "#c6d7cb", display: "block", marginBottom: "6px" }}
+                  style={{ fontSize: "12.5px", fontWeight: "600", color: "#e4e4e7", display: "block", marginBottom: "6px" }}
                 >
                   Relay Administrator Token
                 </label>
@@ -846,9 +846,9 @@ export default function RelayConnection() {
                   placeholder="Enter your secret RELAY_ADMIN_TOKEN..."
                   value={adminToken}
                   onChange={(e) => setAdminToken(e.target.value)}
-                  style={{ background: "#111713", borderColor: "#253229", height: "42px" }}
+                  style={{ background: "#121214", borderColor: "#2c2d32", height: "42px" }}
                 />
-                <span style={{ fontSize: "11px", color: "#6b7d72", marginTop: "4px", display: "block" }}>
+                <span style={{ fontSize: "11px", color: "#71717a", marginTop: "4px", display: "block" }}>
                   Saved securely to this app’s memory. Bypasses all client licensing.
                 </span>
               </div>
@@ -875,14 +875,14 @@ export default function RelayConnection() {
           {/* 3. IMPORT PROFILE FILE */}
           {connectMethod === "file" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <p style={{ fontSize: "12px", color: "#8a9e91", margin: 0, lineHeight: "1.5" }}>
-                If you have an exported <code style={{ color: "#b5edce" }}>.connection.json</code> file, choose it below to configure this computer instantly.
+              <p style={{ fontSize: "12px", color: "#939598", margin: 0, lineHeight: "1.5" }}>
+                If you have an exported <code style={{ color: "#ed1c24" }}>.connection.json</code> file, choose it below to configure this computer instantly.
               </p>
 
-              <div style={{ border: "2px dashed #26342b", borderRadius: "10px", padding: "32px 20px", textAlign: "center", background: "#111613" }}>
-                <FileCode size={32} style={{ color: "#b5edce", margin: "0 auto 12px" }} />
+              <div style={{ border: "2px dashed #383940", borderRadius: "10px", padding: "32px 20px", textAlign: "center", background: "#121214" }}>
+                <FileCode size={32} style={{ color: "#ed1c24", margin: "0 auto 12px" }} />
                 <label htmlFor="relay-profile-upload" style={{ cursor: "pointer", display: "inline-block" }}>
-                  <span style={{ fontSize: "13px", fontWeight: "600", color: "#b5edce", textDecoration: "underline" }}>
+                  <span style={{ fontSize: "13px", fontWeight: "600", color: "#ed1c24", textDecoration: "underline" }}>
                     Select .connection.json file
                   </span>
                   <input
@@ -898,7 +898,7 @@ export default function RelayConnection() {
                     }}
                   />
                 </label>
-                <p style={{ fontSize: "11.5px", color: "#6b7d72", margin: "8px 0 0" }}>
+                <p style={{ fontSize: "11.5px", color: "#71717a", margin: "8px 0 0" }}>
                   Keep this file private: it contains your channel publishing key.
                 </p>
               </div>
@@ -910,7 +910,7 @@ export default function RelayConnection() {
             <form onSubmit={saveManual} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "12px" }}>
                 <div>
-                  <label htmlFor="man-host" style={{ fontSize: "12px", fontWeight: "550", color: "#c6d7cb", display: "block", marginBottom: "4px" }}>
+                  <label htmlFor="man-host" style={{ fontSize: "12px", fontWeight: "550", color: "#e4e4e7", display: "block", marginBottom: "4px" }}>
                     Relay IP or Hostname
                   </label>
                   <Input
@@ -918,11 +918,11 @@ export default function RelayConnection() {
                     required
                     value={manualHost}
                     onChange={(e) => setManualHost(e.target.value)}
-                    style={{ background: "#111713", borderColor: "#253229" }}
+                    style={{ background: "#121214", borderColor: "#2c2d32" }}
                   />
                 </div>
                 <div>
-                  <label htmlFor="man-port" style={{ fontSize: "12px", fontWeight: "550", color: "#c6d7cb", display: "block", marginBottom: "4px" }}>
+                  <label htmlFor="man-port" style={{ fontSize: "12px", fontWeight: "550", color: "#e4e4e7", display: "block", marginBottom: "4px" }}>
                     SRT UDP Port
                   </label>
                   <Input
@@ -931,13 +931,13 @@ export default function RelayConnection() {
                     required
                     value={manualPort}
                     onChange={(e) => setManualPort(Number(e.target.value))}
-                    style={{ background: "#111713", borderColor: "#253229" }}
+                    style={{ background: "#121214", borderColor: "#2c2d32" }}
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="man-channel" style={{ fontSize: "12px", fontWeight: "550", color: "#c6d7cb", display: "block", marginBottom: "4px" }}>
+                <label htmlFor="man-channel" style={{ fontSize: "12px", fontWeight: "550", color: "#e4e4e7", display: "block", marginBottom: "4px" }}>
                   Channel ID
                 </label>
                 <Input
@@ -946,12 +946,12 @@ export default function RelayConnection() {
                   placeholder="e.g. laptop-a"
                   value={manualChannel}
                   onChange={(e) => setManualChannel(e.target.value)}
-                  style={{ background: "#111713", borderColor: "#253229" }}
+                  style={{ background: "#121214", borderColor: "#2c2d32" }}
                 />
               </div>
 
               <div>
-                <label htmlFor="man-key" style={{ fontSize: "12px", fontWeight: "550", color: "#c6d7cb", display: "block", marginBottom: "4px" }}>
+                <label htmlFor="man-key" style={{ fontSize: "12px", fontWeight: "550", color: "#e4e4e7", display: "block", marginBottom: "4px" }}>
                   Publishing Key / Passphrase
                 </label>
                 <Input
@@ -960,12 +960,12 @@ export default function RelayConnection() {
                   placeholder="Publishing key from administrator..."
                   value={manualKey}
                   onChange={(e) => setManualKey(e.target.value)}
-                  style={{ background: "#111713", borderColor: "#253229" }}
+                  style={{ background: "#121214", borderColor: "#2c2d32" }}
                 />
               </div>
 
               <div style={{ paddingTop: "6px" }}>
-                <Button type="submit" disabled={!connected || busy} style={{ background: "#b5edce", color: "#0d1e15", fontWeight: "600" }}>
+                <Button type="submit" disabled={!connected || busy} style={{ background: "#ed1c24", color: "#ffffff", fontWeight: "600" }}>
                   Save Manual Connection
                 </Button>
               </div>
@@ -1006,9 +1006,9 @@ export default function RelayConnection() {
             marginTop: "16px",
             padding: "12px 16px",
             borderRadius: "8px",
-            background: "rgba(34, 197, 94, 0.12)",
-            border: "1px solid rgba(34, 197, 94, 0.3)",
-            color: "#86efac",
+            background: "rgba(237, 28, 36, 0.12)",
+            border: "1px solid rgba(237, 28, 36, 0.35)",
+            color: "#d4d4d8",
             fontSize: "13px",
             display: "flex",
             alignItems: "center",

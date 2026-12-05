@@ -8,16 +8,17 @@ import Studio from '../components/Studio';
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="SignalDesk — your channel, from your computer. Local broadcast control and internet playout." />
-    <title>SignalDesk · Broadcast Studio</title>
+    <meta name="description" content="PRESSmoS — Broadcast Studio. Powering Digital Press." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>PRESSmoS · Broadcast Studio</title>
     <script is:inline>
       if (typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window || window.origin?.includes("tauri"))) {
         window.isTauri = true;
       }
     </script>
   </head>
-  <body class="bg-[#121615] text-[#e8ede9] min-h-screen">
+  <body class="bg-[#121214] text-white min-h-screen">
     <Studio client:only="react" />
-    <noscript>SignalDesk needs JavaScript to control your local broadcast engine.</noscript>
+    <noscript>PRESSmoS Studio needs JavaScript to control your local broadcast engine.</noscript>
   </body>
 </html>

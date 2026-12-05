@@ -41,7 +41,7 @@ const defaults: Graphics = {
   logoCorner: "right",
   logoWidth: 120,
   logoDataUrl: null,
-  accent: "#e32636",
+  accent: "#ed1c24",
 };
 export default function BroadcastGraphics() {
   const { connected, status } = useStudio();

@@ -164,6 +164,7 @@ test("resolvePortalBrand and findHostMatchedTv hide raw IP hostnames and match v
 
 test("public TV landing page hides relay gateway, admin routes, IP addresses, and the word channel", () => {
   const portalSource = readFileSync(new URL("../src/components/TvPortal.tsx", import.meta.url), "utf8");
+  const logoSource = readFileSync(new URL("../src/components/PressmosLogo.tsx", import.meta.url), "utf8");
   const tvLibSource = readFileSync(new URL("../src/lib/tv.ts", import.meta.url), "utf8");
   const indexSource = readFileSync(new URL("../src/pages/index.astro", import.meta.url), "utf8");
 
@@ -172,9 +173,15 @@ test("public TV landing page hides relay gateway, admin routes, IP addresses, an
     .replace(/channels\?:/g, "")
     .replace(/\.channels\b/g, "");
   assert.doesNotMatch(stripped, /\bchannels?\b/i);
+  assert.doesNotMatch(logoSource, /\bchannels?\b/i);
   assert.doesNotMatch(indexSource, /\bchannels?\b/i);
 
-  for (const source of [portalSource, tvLibSource, indexSource]) {
+  assert.match(portalSource, /id="live-tv"/);
+  assert.match(portalSource, /id="features"/);
+  assert.match(portalSource, /id="how-it-works"/);
+  assert.match(portalSource, /id="pricing"/);
+
+  for (const source of [portalSource, logoSource, tvLibSource, indexSource]) {
     assert.doesNotMatch(source, /\/api\/platform/);
     assert.doesNotMatch(source, /\/relay/);
     assert.doesNotMatch(source, /\/account/);

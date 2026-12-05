@@ -13,6 +13,17 @@ export default function HomeEntry() {
     }
   }, [inTauri]);
 
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (inTauri || isLocalStudio) {
+      document.documentElement.classList.add("dark");
+      document.body.className = "bg-[#121214] text-white min-h-screen";
+    } else {
+      document.documentElement.classList.remove("dark");
+      document.body.className = "bg-white text-[#18181b] min-h-screen";
+    }
+  }, [inTauri, isLocalStudio]);
+
   const handleNotRelay = useCallback(async () => {
     try {
       const response = await fetch("/api/health", { cache: "no-store" });

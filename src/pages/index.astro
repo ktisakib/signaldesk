@@ -5,21 +5,22 @@ import '../styles/tv.css';
 import HomeEntry from '../components/HomeEntry';
 ---
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="generator" content="SignalDesk" />
-    <meta name="description" content="Watch live TV broadcasts streaming via IPTV on tv.pressmos.com." />
-    <title>tv.pressmos.com · Live TV</title>
+    <meta name="description" content="PRESSmoS Live TV — Powering Digital Press." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>PRESSmoS · Live TV</title>
     <script is:inline>
       if (typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window || window.origin?.includes("tauri"))) {
         window.isTauri = true;
       }
     </script>
   </head>
-  <body class="bg-[#0a0f0c] text-[#e8ede9] min-h-screen">
+  <body class="bg-white text-[#18181b] min-h-screen">
     <HomeEntry client:only="react" />
-    <noscript>Live TV requires JavaScript to play broadcasts in the browser. IPTV players can open each TV stream URL directly.</noscript>
+    <noscript>PRESSmoS Live TV requires JavaScript to play live broadcasts.</noscript>
   </body>
 </html>

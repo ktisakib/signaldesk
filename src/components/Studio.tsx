@@ -12,7 +12,6 @@ import {
   Activity,
   ArrowDownToLine,
   ArrowRight,
-  AudioLines,
   Camera,
   Check,
   CheckCircle2,
@@ -77,6 +76,7 @@ import MediaDropZone from "@/components/MediaDropZone";
 import Rundown from "@/components/Rundown";
 import SchedulePanel from "@/components/SchedulePanel";
 import BroadcastGraphics from "@/components/BroadcastGraphics";
+import { PressmosMark } from "@/components/PressmosLogo";
 
 type Page =
   | "overview"
@@ -231,13 +231,13 @@ export default function Studio() {
             event.preventDefault();
             setPage("overview");
           }}
-          aria-label="SignalDesk home"
+          aria-label="PRESSmoS home"
         >
-          <span className="brand-mark">
-            <AudioLines size={22} strokeWidth={2.5} />
+          <span className="brand-mark bg-white rounded-lg p-1 border border-white/15">
+            <PressmosMark className="w-6 h-6" />
           </span>
           <span>
-            signaldesk<span className="brand-period">.</span>
+            PRESSmoS<span className="brand-period">.</span>
           </span>
         </a>
         <div className="workspace-picker">
@@ -866,8 +866,7 @@ export default function Studio() {
           )}
           <footer className="page-footer">
             <span>
-              <span className="footer-brand">signaldesk.</span> Independent by
-              design.
+              <span className="footer-brand">PRESSmoS.</span> Powering Digital Press.
             </span>
             <span>
               <span className={`status-dot ${connected ? "green" : ""}`} />
@@ -1103,7 +1102,7 @@ function ProgramMonitor({
           <div className="monitor-corner bottom-right" />
           <div className="monitor-slate">
             <div className="slate-logo">
-              <RefreshCw className="animate-spin text-[#61cf8e]" size={34} />
+              <RefreshCw className="animate-spin text-[#ed1c24]" size={34} />
             </div>
             <span className="slate-channel">{title}</span>
             <h3>Preparing your signal…</h3>
@@ -1129,7 +1128,7 @@ function ProgramMonitor({
           <div className="monitor-corner bottom-right" />
           <div className="monitor-slate">
             <div className="slate-logo">
-              <AudioLines size={37} strokeWidth={1.6} />
+              <PressmosMark className="w-9 h-9" />
             </div>
             <span className="slate-channel">{title}</span>
             <h3>A signal of your own.</h3>

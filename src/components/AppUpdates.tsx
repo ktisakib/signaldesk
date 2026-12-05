@@ -37,7 +37,7 @@ export default function AppUpdateBanner() {
             {installing
               ? "Installing update…"
               : update
-                ? `SignalDesk v${update.version} is ready to install`
+                ? `PRESSmoS v${update.version} is ready to install`
                 : "Update notice"}
           </strong>
           {statusMessage && <p>{statusMessage}</p>}
@@ -86,7 +86,7 @@ export function TopbarUpdateAction() {
         className="topbar-update-btn update-pulse"
         disabled={installing || active}
         onClick={() => void install()}
-        title={`Install SignalDesk v${update.version}`}
+        title={`Install PRESSmoS v${update.version}`}
       >
         {installing ? (
           <Loader2 size={13} className="animate-spin" />
@@ -152,7 +152,7 @@ export function SettingsUpdateCard() {
                   <Loader2 size={13} className="animate-spin" /> Checking for latest version…
                 </span>
               ) : update ? (
-                <span className="update-status-indicator text-emerald-400">
+                <span className="update-status-indicator text-[#ed1c24]">
                   <Sparkles size={13} /> Version v{update.version} is available!
                 </span>
               ) : error ? (
@@ -160,8 +160,8 @@ export function SettingsUpdateCard() {
                   <AlertCircle size={13} /> {error}
                 </span>
               ) : (
-                <span className="update-status-indicator text-emerald-400">
-                  <CheckCircle2 size={13} /> Up to date
+                <span className="update-status-indicator text-[#d4d4d8]">
+                  <CheckCircle2 size={13} className="text-[#ed1c24]" /> Up to date
                 </span>
               )}
             </span>
