@@ -128,9 +128,9 @@ pub(super) struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            public_host: "103.140.205.192".into(),
+            public_host: String::new(),
             srt_port: 8890,
-            public_web_url: "http://103.140.205.192:18088".into(),
+            public_web_url: String::new(),
             admin_domain: String::new(),
         }
     }
@@ -144,7 +144,8 @@ async fn read_settings(app: &App) -> Result<Settings, (StatusCode, &'static str)
         .map(|s| serde_json::from_str(&s).map_err(|_| failure()))
         .unwrap_or(Ok(Settings::default()))
 }
-pub(super) async fn settings(State(app): State<Arc<App>>) -> Reply {
+pub(super) async fn settings(State(app): State<Arc<App>>, headers: HeaderMap) -> Reply {
+    authorize(&app, &headers)?;
     Ok(Json(
         serde_json::to_value(read_settings(&app).await?).map_err(|_| failure())?,
     ))
@@ -826,7 +827,7 @@ mod integration {
     async fn admin_requires_tls_on_public_hosts_and_the_correct_secret() {
         let (app, task) = fixture().await;
         let mut headers = admin();
-        headers.insert(header::HOST, "103.140.205.192:18088".parse().unwrap());
+        headers.insert(header::HOST, "198.51.100.10:18088".parse().unwrap());
         headers.insert("x-forwarded-proto", "http".parse().unwrap());
         assert_eq!(
             authorize(&app, &headers).unwrap_err().0,
@@ -834,6 +835,14 @@ mod integration {
         );
         headers.insert("x-forwarded-proto", "https".parse().unwrap());
         assert!(authorize(&app, &headers).is_ok());
+        assert!(settings(State(app.clone()), headers.clone()).await.is_ok());
+        assert_eq!(
+            settings(State(app.clone()), HeaderMap::new())
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::UNAUTHORIZED
+        );
         headers.insert(header::AUTHORIZATION, "Bearer wrong".parse().unwrap());
         assert_eq!(
             authorize(&app, &headers).unwrap_err().0,

@@ -1,7 +1,6 @@
 ---
 import '../styles/global.css';
 import '../styles/studio.css';
-import '../styles/admin.css';
 import '../styles/tv.css';
 import HomeEntry from '../components/HomeEntry';
 ---
@@ -10,8 +9,9 @@ import HomeEntry from '../components/HomeEntry';
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Watch live TV broadcasts streaming via IPTV on tv.pressmos.com — powered by SignalDesk." />
-    <title>tv.pressmos.com · Live TV — SignalDesk</title>
+    <meta name="generator" content="SignalDesk" />
+    <meta name="description" content="Watch live TV broadcasts streaming via IPTV on tv.pressmos.com." />
+    <title>tv.pressmos.com · Live TV</title>
     <script is:inline>
       if (typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window || window.origin?.includes("tauri"))) {
         window.isTauri = true;
@@ -20,6 +20,6 @@ import HomeEntry from '../components/HomeEntry';
   </head>
   <body class="bg-[#0a0f0c] text-[#e8ede9] min-h-screen">
     <HomeEntry client:only="react" />
-    <noscript>SignalDesk Live TV requires JavaScript to stream live IPTV broadcasts. IPTV players can open each TV stream URL directly.</noscript>
+    <noscript>Live TV requires JavaScript to play broadcasts in the browser. IPTV players can open each TV stream URL directly.</noscript>
   </body>
 </html>

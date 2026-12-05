@@ -13,8 +13,6 @@ import {
   Radio,
   RefreshCw,
   Search,
-  Server,
-  Shield,
   Tv,
   Users,
   Volume2,
@@ -29,8 +27,9 @@ import {
   getBrowserPlaybackUrl,
   getCanonicalIptvUrl,
   getCustomDomainIptvUrl,
+  getPrimaryIptvUrl,
+  isIpAddress,
   resolvePortalBrand,
-  type PlatformSettings,
   type TvFilter,
   type TvStation,
 } from "@/lib/tv";
@@ -242,7 +241,6 @@ export interface TvPortalProps {
 
 export default function TvPortal({ onNotRelay }: TvPortalProps) {
   const [stations, setStations] = useState<TvStation[]>([]);
-  const [platform, setPlatform] = useState<PlatformSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState<TvFilter>("all");
@@ -262,7 +260,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
   const autoMatchedHostRef = useRef(false);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const hostname = typeof window !== "undefined" ? window.location.hostname : "tv.pressmos.com";
+  const hostname = typeof window !== "undefined" ? window.location.hostname : "";
 
   const fetchStations = useCallback(async () => {
     try {
@@ -280,34 +278,18 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
         setLoadError("");
       }
     } catch {
-      setLoadError("Unable to load the live TV directory right now.");
+      setLoadError("Unable to load live TV broadcasts right now.");
     } finally {
       setLoading(false);
     }
   }, [onNotRelay]);
 
-  const fetchPlatform = useCallback(async () => {
-    try {
-      const response = await fetch("/api/platform", { cache: "no-store" });
-      if (response.ok) {
-        const data = (await response.json()) as PlatformSettings;
-        setPlatform(data);
-      }
-    } catch {
-      // Optional metadata fallback uses window.location.origin
-    }
-  }, []);
-
   useEffect(() => {
     void fetchStations();
-    void fetchPlatform();
 
     const stationTimer = setInterval(() => {
       void fetchStations();
     }, 4000);
-    const platformTimer = setInterval(() => {
-      void fetchPlatform();
-    }, 30000);
 
     const onPopState = () => {
       const param = new URLSearchParams(window.location.search).get("tv");
@@ -319,10 +301,9 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
 
     return () => {
       clearInterval(stationTimer);
-      clearInterval(platformTimer);
       window.removeEventListener("popstate", onPopState);
     };
-  }, [fetchStations, fetchPlatform]);
+  }, [fetchStations]);
 
   // If visitor opened a TV's custom domain directly, tune into that TV automatically.
   useEffect(() => {
@@ -371,15 +352,12 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
     [activeStations, selectedTv],
   );
 
-  const brand = useMemo(
-    () => resolvePortalBrand(platform, hostname),
-    [platform, hostname],
-  );
+  const brand = useMemo(() => resolvePortalBrand(hostname), [hostname]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.title = selectedTv
-      ? `${selectedTv.name} · Live TV — ${brand.title}`
+      ? `${selectedTv.name} · ${brand.title}`
       : `${brand.title} · ${brand.subtitle}`;
   }, [selectedTv, brand]);
 
@@ -410,7 +388,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
 
   const downloadM3u = useCallback(
     (list: TvStation[], filename: string) => {
-      const content = buildM3uPlaylist(list, platform, origin);
+      const content = buildM3uPlaylist(list, origin);
       const blob = new Blob([content], { type: "audio/x-mpegurl" });
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -419,14 +397,13 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     },
-    [platform, origin],
+    [origin],
   );
 
   const updateCardState = useCallback((tvId: string, state: StreamFatalState) => {
     setCardStates((prev) => (prev[tvId] === state ? prev : { ...prev, [tvId]: state }));
   }, []);
 
-  // Track which live cards are allowed to decode simultaneously to respect browser MSE caps.
   const autoPreviewIds = useMemo(() => {
     const ids = new Set<string>();
     if (!livePreviews || selectedTv) return ids;
@@ -445,13 +422,14 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
     ? getBrowserPlaybackUrl(selectedTv, origin, useCustomDomain && !!customDomainUrl)
     : "";
   const theaterDisplayIptvUrl = selectedTv
-    ? (useCustomDomain && customDomainUrl) || getCanonicalIptvUrl(selectedTv, platform, origin)
+    ? (useCustomDomain && customDomainUrl) || getPrimaryIptvUrl(selectedTv, origin)
     : "";
+  const safePlaylistName = isIpAddress(hostname) || !hostname ? "live-tv-iptv.m3u" : `${hostname}-iptv.m3u`;
 
   return (
     <div className="tv-portal">
       <div className="tv-shell">
-        {/* Top Portal Navigation */}
+        {/* Top Navigation */}
         <header className="tv-topbar">
           <button
             type="button"
@@ -514,7 +492,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                 type="button"
                 className={`tv-btn ${livePreviews ? "is-active" : ""}`}
                 onClick={() => setLivePreviews((v) => !v)}
-                title={livePreviews ? "Pause live TV previews in grid" : "Enable live TV previews in grid"}
+                title={livePreviews ? "Pause live TV previews" : "Show live TV previews"}
               >
                 {livePreviews ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
                 <span>{livePreviews ? "Live Wall On" : "Live Wall Off"}</span>
@@ -525,22 +503,17 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
               <button
                 type="button"
                 className="tv-btn"
-                onClick={() => downloadM3u(activeStations, `${brand.title}-iptv.m3u`)}
-                title="Download IPTV M3U playlist for VLC or IPTV players"
+                onClick={() => downloadM3u(activeStations, safePlaylistName)}
+                title="Download IPTV playlist (.m3u)"
               >
                 <Download className="size-3.5" />
                 <span>Playlist (.m3u)</span>
               </button>
             )}
-
-            <a href="/relay/" className="tv-btn" title="Relay & TV Administration">
-              <Shield className="size-3.5" />
-              <span>Manage</span>
-            </a>
           </div>
         </header>
 
-        {/* Global API Warning */}
+        {/* Error Banner */}
         {loadError && (
           <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#4d2626] bg-[#211212] px-4 py-3 text-xs text-[#fca5a5]">
             <div className="flex items-center gap-2.5">
@@ -561,7 +534,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
           </div>
         )}
 
-        {/* VIEW 1: WATCH SELECTED TV (THEATER + LIVE TV SIDEBAR + BOTTOM TV GRID) */}
+        {/* WATCH TV VIEW */}
         {selectedTv ? (
           <main>
             <div className="tv-watch-header">
@@ -583,14 +556,12 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
 
               <div className="flex items-center gap-2 text-xs text-[#8ba093]">
                 <Users className="size-3.5" />
-                <span>
-                  {selectedTv.readers} / {selectedTv.policy.maxReaders} watching
-                </span>
+                <span>{selectedTv.readers} watching</span>
               </div>
             </div>
 
             <div className="tv-watch-grid">
-              {/* Main Player Column */}
+              {/* Main Player */}
               <div className="tv-theater-card">
                 <div className="tv-theater-stage">
                   {selectedTv.online && theaterState === "ok" ? (
@@ -611,16 +582,16 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                       <h2 className="text-lg font-semibold text-[#e8ede9]">
                         {selectedTv.online
                           ? theaterState === "capacity"
-                            ? "Viewer capacity reached"
+                            ? "Viewer limit reached"
                             : theaterState === "unavailable"
                               ? "Broadcast unavailable"
-                              : "Signal interrupted"
+                              : "Broadcast interrupted"
                           : `${selectedTv.name} is off air`}
                       </h2>
                       <p className="max-w-md text-xs text-[#83968a] leading-relaxed">
                         {selectedTv.online
-                          ? "Click reload signal to reconnect to the live IPTV stream, or open the direct stream URL in VLC."
-                          : "No live broadcast is running on this TV right now. Playback will connect automatically as soon as it goes on air."}
+                          ? "Click reload to reconnect to the live IPTV stream."
+                          : "No live broadcast is running on this TV right now. Playback connects automatically when it goes on air."}
                       </p>
                       {selectedTv.online && (
                         <button
@@ -632,64 +603,69 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                           }}
                         >
                           <RefreshCw className="size-3.5" />
-                          <span>Reload Signal</span>
+                          <span>Reload</span>
                         </button>
                       )}
                     </div>
                   )}
                 </div>
 
-                {/* Server / Source Switcher */}
-                <div className="tv-server-bar">
-                  <div className="tv-server-list">
-                    <span className="text-xs font-medium text-[#7e9185] flex items-center gap-1.5 mr-1">
-                      <Server className="size-3.5" />
-                      <span>Broadcast Source:</span>
-                    </span>
-                    <button
-                      type="button"
-                      className={`tv-server-chip ${!useCustomDomain ? "active" : ""}`}
-                      onClick={() => {
-                        setUseCustomDomain(false);
-                        setTheaterState("ok");
-                        setTheaterRetry((n) => n + 1);
-                      }}
-                    >
-                      <Radio className="size-3" />
-                      <span>Server 1 · Primary IPTV</span>
-                    </button>
-                    {customDomainUrl && (
+                {/* Stream Switcher (only shown if custom domain exists or reload needed) */}
+                {(customDomainUrl || selectedTv.online) && (
+                  <div className="tv-server-bar">
+                    <div className="tv-server-list">
+                      {customDomainUrl ? (
+                        <>
+                          <button
+                            type="button"
+                            className={`tv-server-chip ${!useCustomDomain ? "active" : ""}`}
+                            onClick={() => {
+                              setUseCustomDomain(false);
+                              setTheaterState("ok");
+                              setTheaterRetry((n) => n + 1);
+                            }}
+                          >
+                            <Radio className="size-3" />
+                            <span>Stream 1</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`tv-server-chip ${useCustomDomain ? "active" : ""}`}
+                            onClick={() => {
+                              setUseCustomDomain(true);
+                              setTheaterState("ok");
+                              setTheaterRetry((n) => n + 1);
+                            }}
+                          >
+                            <Radio className="size-3" />
+                            <span>{selectedTv.policy.domain}</span>
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs text-[#8aa093] flex items-center gap-1.5">
+                          <Radio className="size-3.5 text-[#4ade80]" />
+                          <span>Live IPTV Broadcast</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {selectedTv.online && (
                       <button
                         type="button"
-                        className={`tv-server-chip ${useCustomDomain ? "active" : ""}`}
+                        className="tv-btn"
                         onClick={() => {
-                          setUseCustomDomain(true);
                           setTheaterState("ok");
                           setTheaterRetry((n) => n + 1);
                         }}
                       >
-                        <Radio className="size-3" />
-                        <span>Server 2 · {selectedTv.policy.domain}</span>
+                        <RefreshCw className="size-3.5" />
+                        <span>Reload</span>
                       </button>
                     )}
                   </div>
+                )}
 
-                  {selectedTv.online && (
-                    <button
-                      type="button"
-                      className="tv-btn"
-                      onClick={() => {
-                        setTheaterState("ok");
-                        setTheaterRetry((n) => n + 1);
-                      }}
-                    >
-                      <RefreshCw className="size-3.5" />
-                      <span>Reload Stream</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* TV Details & Real IPTV Endpoint */}
+                {/* TV Details & IPTV Link */}
                 <div className="tv-details-body">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-center gap-3.5">
@@ -703,7 +679,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                           <span>·</span>
                           <span>
                             {selectedTv.online
-                              ? `${selectedTv.readers} watching now`
+                              ? `${selectedTv.readers} watching`
                               : "Standby"}
                           </span>
                         </div>
@@ -775,25 +751,10 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                       )}
                     </button>
                   </div>
-
-                  <div className="tv-specs-row">
-                    <span className="tv-spec-pill">
-                      Viewer Capacity: {selectedTv.readers} / {selectedTv.policy.maxReaders}
-                    </span>
-                    <span className="tv-spec-pill">
-                      Egress Limit: {selectedTv.policy.egressMbps} Mbps
-                    </span>
-                    <span className="tv-spec-pill">Format: HLS / IPTV (.m3u8)</span>
-                    {selectedTv.policy.domain && (
-                      <span className="tv-spec-pill">
-                        Domain: {selectedTv.policy.domain}
-                      </span>
-                    )}
-                  </div>
                 </div>
               </div>
 
-              {/* Right Sidebar: Live TV List */}
+              {/* Right Sidebar: All TVs */}
               <aside className="tv-sidebar" aria-label="All TVs">
                 <div className="tv-sidebar-head">
                   <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -865,19 +826,19 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
               </aside>
             </div>
 
-            {/* Bottom Switcher Grid */}
+            {/* Bottom More TVs */}
             {otherStations.length > 0 && (
               <section className="tv-more-section" aria-label="More TVs">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-[#edf4ee]">
-                    More Live & Standby TVs ({otherStations.length})
+                    More TVs ({otherStations.length})
                   </h2>
                   <button
                     type="button"
                     className="tv-btn"
                     onClick={() => selectTv(null)}
                   >
-                    <span>Open Full TV Wall</span>
+                    <span>All TVs</span>
                   </button>
                 </div>
 
@@ -912,7 +873,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
             )}
           </main>
         ) : (
-          /* VIEW 2: HOME PAGE — ALL SEPARATE TVs SHOWING RUNNING BROADCASTS */
+          /* HOME LANDING PAGE — ALL SEPARATE TVs SHOWING RUNNING BROADCASTS */
           <main>
             <div className="tv-toolbar">
               <div className="tv-filter-pills" role="tablist" aria-label="Filter TVs">
@@ -950,8 +911,8 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
 
               <div className="tv-toolbar-hint">
                 {totalWatchers > 0
-                  ? `${totalWatchers} total watching · Click any TV to open full player`
-                  : "Each card streams directly from its live IPTV URL · Click any TV to watch"}
+                  ? `${totalWatchers} watching · Select any TV to watch full screen`
+                  : "Live IPTV broadcasts · Select any TV to watch"}
               </div>
             </div>
 
@@ -973,24 +934,20 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                   <Tv className="size-5" />
                 </div>
                 <h1 className="text-lg font-semibold text-[#f1f6f2]">
-                  No TVs configured yet
+                  No TVs live yet
                 </h1>
                 <p className="text-xs text-[#84968a] mt-2 leading-relaxed">
-                  Registered live TV broadcasts from this relay appear here automatically as soon as broadcasters are added.
+                  Live IPTV broadcasts will appear here automatically as soon as TVs go on air.
                 </p>
-                <div className="mt-5 flex justify-center gap-3">
+                <div className="mt-5 flex justify-center">
                   <button
                     type="button"
-                    className="tv-btn"
+                    className="tv-btn is-primary"
                     onClick={() => void fetchStations()}
                   >
                     <RefreshCw className="size-3.5" />
                     <span>Refresh</span>
                   </button>
-                  <a href="/relay/" className="tv-btn is-primary">
-                    <Shield className="size-3.5" />
-                    <span>Open Relay Admin</span>
-                  </a>
                 </div>
               </div>
             ) : visibleStations.length === 0 ? (
@@ -1018,10 +975,12 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
             ) : (
               <div className="tv-grid">
                 {visibleStations.map((tv) => {
-                  const canonicalUrl = getCanonicalIptvUrl(tv, platform, origin);
-                  const customUrl = getCustomDomainIptvUrl(tv);
-                  const displayUrl = customUrl || canonicalUrl;
+                  const displayUrl = getCanonicalIptvUrl(tv, origin);
                   const playbackUrl = getBrowserPlaybackUrl(tv, origin, false);
+                  const safeCustomDomain =
+                    tv.policy.domain && !isIpAddress(tv.policy.domain)
+                      ? tv.policy.domain
+                      : "";
                   const shouldStreamPreview =
                     tv.online &&
                     (autoPreviewIds.has(tv.id) || (livePreviews && hoveredTvId === tv.id));
@@ -1036,7 +995,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                         setHoveredTvId((current) => (current === tv.id ? null : current))
                       }
                     >
-                      {/* Separate TV Screen */}
                       <div
                         className="tv-screen"
                         role="button"
@@ -1103,7 +1061,6 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                         </div>
                       </div>
 
-                      {/* Separate TV Controls & IPTV URL */}
                       <div className="tv-card-body">
                         <div className="tv-card-head">
                           <div className="tv-card-identity">
@@ -1119,11 +1076,11 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                               </h2>
                               <div className="tv-card-meta">
                                 <span className="font-mono">{tv.id}</span>
-                                {tv.policy.domain && (
+                                {safeCustomDomain && (
                                   <>
                                     <span>·</span>
                                     <span className="text-[#9ecab1] truncate">
-                                      {tv.policy.domain}
+                                      {safeCustomDomain}
                                     </span>
                                   </>
                                 )}
@@ -1183,9 +1140,9 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
         <div className="tv-footer-inner">
           <div>
             <strong className="text-[#c5d6cb]">{brand.title}</strong>
-            <span> · Live IPTV Streaming Directory · Powered by SignalDesk</span>
+            <span> · Live IPTV</span>
           </div>
-          <nav className="tv-footer-links" aria-label="Portal links">
+          <nav className="tv-footer-links" aria-label="TV links">
             <a
               href="/"
               onClick={(e) => {
@@ -1200,13 +1157,11 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
               <button
                 type="button"
                 className="bg-transparent border-0 p-0 text-inherit cursor-pointer hover:text-[#b5edce] hover:underline"
-                onClick={() => downloadM3u(activeStations, `${brand.title}-iptv.m3u`)}
+                onClick={() => downloadM3u(activeStations, safePlaylistName)}
               >
                 Download IPTV Playlist
               </button>
             )}
-            <a href="/relay/">Relay Admin</a>
-            <a href="/account/">Account</a>
           </nav>
         </div>
       </footer>

@@ -110,9 +110,9 @@ const defaultPolicy: Policy = {
 };
 
 const initialPlatform: Platform = {
-  publicHost: "103.140.205.192",
+  publicHost: "",
   srtPort: 8890,
-  publicWebUrl: "http://103.140.205.192:18088",
+  publicWebUrl: "",
   adminDomain: "",
 };
 
@@ -155,7 +155,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     }
     return "";
   });
-  const [unlocked, setUnlocked] = useState(accountMode || !!token);
+  const [unlocked, setUnlocked] = useState(accountMode);
 
   // Data states
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -206,10 +206,16 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     typeof location !== "undefined" &&
     (location.protocol === "https:" || localAdmin);
 
+  const sessionRole = (session.data?.user as { role?: string } | undefined)?.role;
+  const currentActorRole = overview?.actor?.role || sessionRole;
+  const isAdminSession = !!session.data && permits(currentActorRole, "users");
+  const useControlProxy = accountMode || (!unlocked && isAdminSession);
+  const isAuthorized = accountMode || unlocked || isAdminSession;
+
   const request = (path: string, authTok = token, method = "GET", body?: unknown) =>
     relayRequest(
-      accountMode ? "/api/control/relay" + path : path,
-      accountMode ? "" : authTok,
+      useControlProxy ? "/api/control/relay" + path : path,
+      useControlProxy ? "" : authTok,
       method,
       body,
     );
@@ -242,9 +248,12 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
   }
 
   // Load Channels
-  async function loadChannels() {
+  async function loadChannels(authTok = token, viaProxy = useControlProxy) {
     try {
-      const res = await request("/api/channels");
+      const res = await relayRequest(
+        viaProxy ? "/api/control/relay/api/channels" : "/api/channels",
+        viaProxy ? "" : authTok,
+      );
       if (res && Array.isArray(res.channels)) {
         setChannels(res.channels);
       }
@@ -254,9 +263,12 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
   }
 
   // Load Platform settings
-  async function loadPlatform() {
+  async function loadPlatform(authTok = token, viaProxy = useControlProxy) {
     try {
-      const res = await request("/api/platform");
+      const res = await relayRequest(
+        viaProxy ? "/api/control/relay/api/platform" : "/api/platform",
+        viaProxy ? "" : authTok,
+      );
       if (res) setPlatform(res);
     } catch (e) {
       console.warn("Failed loading platform:", e);
@@ -276,16 +288,18 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     }
   }
 
-  // Initial load and polling
+  // Initial load and polling (only when authorized)
   useEffect(() => {
     let cancelled = false;
 
     async function initial() {
       try {
-        await loadChannels();
-        await loadPlatform();
         if (session.data || accountMode) {
           await loadOverview();
+        }
+        if (accountMode || isAdminSession) {
+          await loadChannels(token, true);
+          await loadPlatform(token, true);
         }
       } catch (e) {
         if (!cancelled) setError(String(e));
@@ -295,10 +309,16 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     void initial();
 
     // Verify token if saved in sessionStorage
-    if (token) {
-      request("/api/admin/channels", token)
-        .then(() => setUnlocked(true))
+    if (token && !accountMode) {
+      relayRequest("/api/admin/channels", token)
+        .then(async () => {
+          if (cancelled) return;
+          setUnlocked(true);
+          await loadChannels(token, false);
+          await loadPlatform(token, false);
+        })
         .catch(() => {
+          if (cancelled) return;
           setUnlocked(false);
           setToken("");
           if (typeof window !== "undefined") {
@@ -308,7 +328,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     }
 
     const timer = setInterval(() => {
-      if (!cancelled) {
+      if (!cancelled && (unlocked || accountMode || isAdminSession)) {
         void loadChannels();
         if (session.data || accountMode) {
           void loadOverview();
@@ -320,7 +340,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
       cancelled = true;
       clearInterval(timer);
     };
-  }, [session.data, accountMode]);
+  }, [session.data, accountMode, unlocked, isAdminSession]);
 
   // Video preview HLS attachment
   useEffect(() => {
@@ -368,7 +388,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
   // Permissions calculation
   const actorRole = overview?.actor?.role || (session.data?.user as { role?: string })?.role;
-  const isAdmin = permits(actorRole, "users") || unlocked;
+  const isAdmin = permits(actorRole, "users") || unlocked || accountMode;
   const isCrm = permits(actorRole, "subscriptions") || isAdmin;
 
   // Filtered Channels
@@ -407,6 +427,160 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     (l) => l.status === "active" && new Date(l.expiresAt) > new Date(),
   ).length;
   const totalDevicesCount = overview?.devices?.filter((d) => !d.revoked)?.length || 0;
+  const resolvedWebOrigin = (
+    platform.publicWebUrl || (typeof window !== "undefined" ? window.location.origin : "")
+  ).replace(/\/$/, "");
+
+  if (!isAuthorized) {
+    return (
+      <div className="admin-shell flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-[#141a17] border border-[#232c26] rounded-2xl overflow-hidden shadow-2xl">
+          <div className="p-6 border-b border-[#212a24] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="admin-logo-mark">
+                <Lock className="size-4" />
+              </div>
+              <div>
+                <h1 className="text-base font-semibold text-[#f0f5f1]">Administration Sign In</h1>
+                <p className="text-xs text-[#839288]">Authentication required to access relay controls</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-6">
+            {error && (
+              <div className="admin-toast-banner error mb-4">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+            {notice && (
+              <div className="admin-toast-banner success mb-4">
+                <CheckCircle2 className="size-4 shrink-0" />
+                <span>{notice}</span>
+              </div>
+            )}
+
+            <div className="flex border-b border-[#232c26] mb-5">
+              <button
+                type="button"
+                className={`pb-2.5 px-4 text-xs font-semibold border-b-2 transition-colors ${
+                  authTab === "token"
+                    ? "border-[#b5edce] text-[#b5edce]"
+                    : "border-transparent text-[#7d9084] hover:text-[#dce7df]"
+                }`}
+                onClick={() => setAuthTab("token")}
+              >
+                Administrator Token
+              </button>
+              <button
+                type="button"
+                className={`pb-2.5 px-4 text-xs font-semibold border-b-2 transition-colors ${
+                  authTab === "account"
+                    ? "border-[#b5edce] text-[#b5edce]"
+                    : "border-transparent text-[#7d9084] hover:text-[#dce7df]"
+                }`}
+                onClick={() => setAuthTab("account")}
+              >
+                Team Account
+              </button>
+            </div>
+
+            {authTab === "token" ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void work(async () => {
+                    await relayRequest("/api/admin/channels", token);
+                    setUnlocked(true);
+                    if (typeof window !== "undefined") {
+                      sessionStorage.setItem("signaldesk_admin_token", token);
+                    }
+                    await loadChannels(token, false);
+                    await loadPlatform(token, false);
+                    setNotice("Administration unlocked.");
+                  });
+                }}
+              >
+                {!canAdmin && (
+                  <p className="text-xs text-[#fca5a5] bg-[#2d1818] border border-[#4a2222] p-2.5 rounded-lg mb-4">
+                    Open the private LAN address or HTTPS origin for token administration.
+                  </p>
+                )}
+                <div className="form-group">
+                  <label htmlFor="gate-token-input">Administrator Token</label>
+                  <Input
+                    id="gate-token-input"
+                    type="password"
+                    required
+                    disabled={!canAdmin}
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    placeholder="Enter administrator token..."
+                    className="bg-[#111713] border-[#253229]"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={busy || !canAdmin}
+                  className="w-full bg-[#b5edce] text-[#0f1f16] font-semibold"
+                >
+                  Unlock Administration
+                </Button>
+              </form>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const formEl = e.currentTarget;
+                  const formData = new FormData(formEl);
+                  const email = String(formData.get("email") || "");
+                  const password = String(formData.get("password") || "");
+
+                  void work(async () => {
+                    const r = await authClient.signIn.email({ email, password });
+                    if (r.error) throw new Error(r.error.message);
+                    await loadOverview();
+                    setNotice("Signed in successfully.");
+                  });
+                }}
+              >
+                <div className="form-group">
+                  <label htmlFor="gate-email">Email Address</label>
+                  <Input
+                    id="gate-email"
+                    name="email"
+                    type="email"
+                    required
+                    placeholder="admin@example.com"
+                    className="bg-[#111713] border-[#253229]"
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="gate-password">Password</label>
+                  <Input
+                    id="gate-password"
+                    name="password"
+                    type="password"
+                    required
+                    placeholder="••••••••••••"
+                    className="bg-[#111713] border-[#253229]"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full bg-[#b5edce] text-[#0f1f16] font-semibold"
+                >
+                  Sign In
+                </Button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="admin-shell">
@@ -448,7 +622,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
             </div>
 
             {/* Quick Actions */}
-            {unlocked && (
+            {isAdmin && (
               <Button
                 size="sm"
                 className="bg-[#23382c] text-[#b5edce] border border-[#335641] hover:bg-[#2e4c3a]"
@@ -664,7 +838,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   </div>
                 </div>
                 <div className="text-sm font-mono text-[#dbe8df] truncate" title={platform.publicHost}>
-                  {platform.publicHost}
+                  {platform.publicHost || "Not configured"}
                 </div>
                 <div className="metric-sub flex items-center gap-1.5 font-mono">
                   <span>UDP {platform.srtPort}</span>
@@ -785,7 +959,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                 title="Copy full IPTV M3U8 URL"
                                 className="text-[#7d9084] hover:text-[#b5edce] p-1"
                                 onClick={() => {
-                                  const fullUrl = `${platform.publicWebUrl.replace(/\/$/, "")}${channel.path}`;
+                                  const fullUrl = `${resolvedWebOrigin}${channel.path}`;
                                   copyToClipboard(fullUrl, `url-${channel.id}`);
                                 }}
                               >
@@ -813,7 +987,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                               >
                                 <Play className="size-3 mr-1 text-[#4ade80]" /> Watch
                               </Button>
-                              {unlocked && (
+                              {isAdmin && (
                                 <Button
                                   size="xs"
                                   variant="ghost"
@@ -893,7 +1067,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   </div>
                   <h3 className="text-sm font-semibold text-[#edf4ee]">On-Demand TLS & Domains</h3>
                   <p className="text-xs text-[#7e9084] mt-1.5 leading-relaxed">
-                    Point your DNS A records to {platform.publicHost}. The integrated Caddy gateway automatically issues HTTPS certificates.
+                    Point your DNS A records to {platform.publicHost || "your relay host"}. The integrated Caddy gateway automatically issues HTTPS certificates.
                   </p>
                 </div>
                 <div className="mt-4 pt-3 border-t border-[#1f2822]">
@@ -954,7 +1128,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {unlocked ? (
+                  {isAdmin ? (
                     <Button
                       size="sm"
                       className="bg-[#23382c] text-[#b5edce] border border-[#335641] hover:bg-[#2e4c3a]"
@@ -1002,7 +1176,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       </tr>
                     ) : (
                       filteredChannels.map((channel) => {
-                        const directUrl = `${platform.publicWebUrl.replace(/\/$/, "")}${channel.path}`;
+                        const directUrl = `${resolvedWebOrigin}${channel.path}`;
                         const domainUrl = channel.policy.domain
                           ? `https://${channel.policy.domain}/live/index.m3u8`
                           : null;
@@ -1112,7 +1286,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                   <Play className="size-3 mr-1 text-[#4ade80]" /> Watch
                                 </Button>
 
-                                {unlocked && (
+                                {isAdmin && (
                                   <>
                                     <Button
                                       size="xs"
@@ -1864,7 +2038,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 </div>
 
                 <div className="pt-2">
-                  <Button type="submit" disabled={busy || !unlocked} className="bg-[#b5edce] text-[#0f1f16] font-semibold">
+                  <Button type="submit" disabled={busy || !isAdmin} className="bg-[#b5edce] text-[#0f1f16] font-semibold">
                     Save Gateway Settings
                   </Button>
                 </div>
@@ -1882,7 +2056,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   <p>
                     <strong className="text-[#edf4ee]">1. DNS A-Record Configuration:</strong>
                     <br />
-                    Add an <code className="text-[#b5edce]">A</code> record in your DNS provider pointing your domain (e.g. <code className="text-[#b5edce]">tv.pressmos.com</code>) to the public host IP <strong className="text-[#edf4ee]">{platform.publicHost}</strong>.
+                    Add an <code className="text-[#b5edce]">A</code> record in your DNS provider pointing your domain (e.g. <code className="text-[#b5edce]">{platform.adminDomain || "tv.example.com"}</code>) to the public host IP <strong className="text-[#edf4ee]">{platform.publicHost || "your relay host"}</strong>.
                   </p>
 
                   <p>
@@ -2109,7 +2283,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     <button
                       className="text-[#7d9084] hover:text-[#b5edce] p-1"
                       onClick={() => {
-                        const full = `${platform.publicWebUrl.replace(/\/$/, "")}${selectedChannel.path}`;
+                        const full = `${resolvedWebOrigin}${selectedChannel.path}`;
                         copyToClipboard(full, "preview-url");
                       }}
                     >
@@ -2195,7 +2369,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       className="bg-[#111713] border-[#253229]"
                     />
                     <span className="form-hint">
-                      Point domain DNS to {platform.publicHost}. Stream URL will be https://your-domain/live/index.m3u8.
+                      Point domain DNS to {platform.publicHost || "your relay host"}. Stream URL will be https://your-domain/live/index.m3u8.
                     </span>
                   </div>
 
@@ -2325,7 +2499,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
                 <div className="p-3 bg-[#111613] border border-[#212b25] rounded-lg text-xs space-y-1 font-mono text-[#8ba093]">
                   <div>Channel ID: <span className="text-[#edf4ee]">{secret.id}</span></div>
-                  <div>Publishing Host: <span className="text-[#edf4ee]">{platform.publicHost}</span></div>
+                  <div>Publishing Host: <span className="text-[#edf4ee]">{platform.publicHost || "Not configured"}</span></div>
                   <div>SRT Port: <span className="text-[#edf4ee]">{platform.srtPort}</span> (UDP)</div>
                 </div>
 
@@ -2337,7 +2511,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       channelName: secret.id,
                       host: platform.publicHost,
                       port: platform.srtPort,
-                      viewerUrl: platform.publicWebUrl.replace(/\/$/, ""),
+                      viewerUrl: resolvedWebOrigin,
                       streamKey: secret.publishingKey,
                     });
                   }}

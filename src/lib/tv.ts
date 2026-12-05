@@ -16,42 +16,48 @@ export interface TvStation {
   policy: TvPolicy;
 }
 
-export interface PlatformSettings {
-  publicHost: string;
-  srtPort: number;
-  publicWebUrl: string;
-  adminDomain: string;
-}
-
 export type TvFilter = "all" | "live" | "standby";
 
-export function normalizeBaseUrl(raw: string | undefined, fallbackOrigin: string): string {
-  const candidate = (raw || "").trim().replace(/\/+$/, "");
-  if (!candidate) return fallbackOrigin.replace(/\/+$/, "");
+export function isIpAddress(host: string): boolean {
+  const clean = host.trim().replace(/^\[|\]$/g, "");
+  if (!clean) return false;
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(clean)) return true;
+  return clean.includes(":");
+}
+
+export function getSafePublicOrigin(currentOrigin: string): string {
+  const raw = (currentOrigin || "").trim().replace(/\/+$/, "");
+  if (!raw) return "";
   try {
-    const parsed = new URL(candidate);
-    if (fallbackOrigin.startsWith("https://") && parsed.protocol === "http:") {
-      return fallbackOrigin.replace(/\/+$/, "");
+    const parsed = new URL(raw);
+    if (!parsed.hostname || isIpAddress(parsed.hostname)) {
+      return "";
     }
     return parsed.origin;
   } catch {
-    return fallbackOrigin.replace(/\/+$/, "");
+    return "";
   }
-}
-
-export function getCanonicalIptvUrl(
-  tv: Pick<TvStation, "path" | "policy">,
-  platform: Pick<PlatformSettings, "publicWebUrl"> | null | undefined,
-  currentOrigin: string,
-): string {
-  const base = normalizeBaseUrl(platform?.publicWebUrl, currentOrigin);
-  return `${base}${tv.path}`;
 }
 
 export function getCustomDomainIptvUrl(tv: Pick<TvStation, "policy">): string | null {
   const domain = (tv.policy?.domain || "").trim();
-  if (!domain) return null;
+  if (!domain || isIpAddress(domain)) return null;
   return `https://${domain}/live/index.m3u8`;
+}
+
+export function getPrimaryIptvUrl(
+  tv: Pick<TvStation, "path">,
+  currentOrigin: string,
+): string {
+  const safeOrigin = getSafePublicOrigin(currentOrigin);
+  return safeOrigin ? `${safeOrigin}${tv.path}` : tv.path;
+}
+
+export function getCanonicalIptvUrl(
+  tv: Pick<TvStation, "path" | "policy">,
+  currentOrigin: string,
+): string {
+  return getCustomDomainIptvUrl(tv) || getPrimaryIptvUrl(tv, currentOrigin);
 }
 
 export function getBrowserPlaybackUrl(
@@ -63,8 +69,7 @@ export function getBrowserPlaybackUrl(
     const custom = getCustomDomainIptvUrl(tv);
     if (custom) return custom;
   }
-  const cleanOrigin = currentOrigin.replace(/\/+$/, "");
-  return cleanOrigin ? `${cleanOrigin}${tv.path}` : tv.path;
+  return getPrimaryIptvUrl(tv, currentOrigin);
 }
 
 export function filterAndSortTvs(
@@ -82,10 +87,13 @@ export function filterAndSortTvs(
     })
     .filter((tv) => {
       if (!needle) return true;
+      const safeDomain = isIpAddress(tv.policy?.domain || "")
+        ? ""
+        : (tv.policy?.domain || "").toLowerCase();
       return (
         tv.name.toLowerCase().includes(needle) ||
         tv.id.toLowerCase().includes(needle) ||
-        (tv.policy?.domain || "").toLowerCase().includes(needle)
+        safeDomain.includes(needle)
       );
     })
     .toSorted((a, b) => {
@@ -97,14 +105,13 @@ export function filterAndSortTvs(
 
 export function buildM3uPlaylist(
   stations: TvStation[],
-  platform: Pick<PlatformSettings, "publicWebUrl"> | null | undefined,
   currentOrigin: string,
 ): string {
   const lines = ["#EXTM3U"];
   for (const tv of stations) {
     if (tv.policy?.enabled === false) continue;
     const safeName = tv.name.replace(/[\r\n,]+/g, " ").trim() || tv.id;
-    const url = getCustomDomainIptvUrl(tv) || getCanonicalIptvUrl(tv, platform, currentOrigin);
+    const url = getCanonicalIptvUrl(tv, currentOrigin);
     lines.push(`#EXTINF:-1 tvg-id="${tv.id}" tvg-name="${safeName}",${safeName}`);
     lines.push(url);
   }
@@ -112,19 +119,18 @@ export function buildM3uPlaylist(
 }
 
 export function resolvePortalBrand(
-  platform: Pick<PlatformSettings, "adminDomain"> | null | undefined,
   hostname: string,
 ): { title: string; subtitle: string } {
-  const domain = (platform?.adminDomain || hostname || "").trim();
-  if (!domain || domain === "tv.pressmos.com" || domain.endsWith(".pressmos.com")) {
+  const clean = (hostname || "").trim().toLowerCase();
+  if (!clean || clean === "localhost" || isIpAddress(clean)) {
     return {
-      title: "tv.pressmos.com",
-      subtitle: "Live IPTV Broadcasts",
+      title: "Live TV",
+      subtitle: "Live IPTV",
     };
   }
   return {
-    title: domain,
-    subtitle: "Live IPTV Broadcasts",
+    title: clean,
+    subtitle: "Live IPTV",
   };
 }
 
@@ -133,7 +139,7 @@ export function findHostMatchedTv(
   hostname: string,
 ): TvStation | null {
   const cleanHost = hostname.trim().toLowerCase();
-  if (!cleanHost) return null;
+  if (!cleanHost || isIpAddress(cleanHost)) return null;
   return (
     stations.find(
       (tv) =>

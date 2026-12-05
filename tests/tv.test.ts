@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import {
   buildM3uPlaylist,
   filterAndSortTvs,
@@ -8,6 +9,8 @@ import {
   getBrowserPlaybackUrl,
   getCanonicalIptvUrl,
   getCustomDomainIptvUrl,
+  getPrimaryIptvUrl,
+  isIpAddress,
   resolvePortalBrand,
   type TvStation,
 } from "../src/lib/tv.ts";
@@ -71,6 +74,19 @@ const sampleTvs: TvStation[] = [
   },
 ];
 
+function collectFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      results.push(...collectFiles(full));
+    } else {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
 test("filterAndSortTvs excludes disabled stations and orders live TVs by audience then name", () => {
   const all = filterAndSortTvs(sampleTvs, "all", "");
   assert.deepEqual(
@@ -94,27 +110,32 @@ test("filterAndSortTvs excludes disabled stations and orders live TVs by audienc
   );
 });
 
-test("IPTV URL builders upgrade insecure fallback origin under HTTPS and support custom domains", () => {
-  const platform = {
-    publicWebUrl: "http://103.140.205.192:18088",
-  };
+test("IPTV URL helpers use domain origins and strip raw IP addresses at all costs", () => {
+  assert.equal(isIpAddress("198.51.100.10"), true);
+  assert.equal(isIpAddress("[::1]"), true);
+  assert.equal(isIpAddress("tv.pressmos.com"), false);
+
   assert.equal(
-    getCanonicalIptvUrl(sampleTvs[1], platform, "https://tv.pressmos.com"),
+    getPrimaryIptvUrl(sampleTvs[1], "https://tv.pressmos.com"),
     "https://tv.pressmos.com/streams/asian-tv/index.m3u8",
   );
+  // When visited via a raw IP origin, never expose the IP in generated IPTV URLs.
   assert.equal(
-    getCanonicalIptvUrl(
-      sampleTvs[1],
-      { publicWebUrl: "https://tv.pressmos.com" },
-      "http://192.168.0.248:18088",
-    ),
-    "https://tv.pressmos.com/streams/asian-tv/index.m3u8",
+    getPrimaryIptvUrl(sampleTvs[3], "http://198.51.100.10:18088"),
+    "/streams/jamuna-tv/index.m3u8",
+  );
+  assert.equal(
+    getCanonicalIptvUrl(sampleTvs[1], "http://198.51.100.10:18088"),
+    "https://asian.example.com/live/index.m3u8",
   );
   assert.equal(
     getCustomDomainIptvUrl(sampleTvs[1]),
     "https://asian.example.com/live/index.m3u8",
   );
-  assert.equal(getCustomDomainIptvUrl(sampleTvs[0]), null);
+  assert.equal(
+    getCustomDomainIptvUrl({ policy: { ...sampleTvs[0].policy, domain: "198.51.100.10" } }),
+    null,
+  );
   assert.equal(
     getBrowserPlaybackUrl(sampleTvs[1], "https://tv.pressmos.com", false),
     "https://tv.pressmos.com/streams/asian-tv/index.m3u8",
@@ -126,32 +147,50 @@ test("IPTV URL builders upgrade insecure fallback origin under HTTPS and support
 });
 
 test("buildM3uPlaylist generates a valid M3U playlist for active TVs only", () => {
-  const m3u = buildM3uPlaylist(
-    sampleTvs,
-    { publicWebUrl: "https://tv.pressmos.com" },
-    "https://tv.pressmos.com",
-  );
+  const m3u = buildM3uPlaylist(sampleTvs, "https://tv.pressmos.com");
   assert.match(m3u, /^#EXTM3U\n/);
   assert.match(m3u, /tvg-id="asian-tv" tvg-name="Asian TV",Asian TV\nhttps:\/\/asian\.example\.com\/live\/index\.m3u8/);
   assert.match(m3u, /tvg-id="jamuna-tv" tvg-name="Jamuna TV",Jamuna TV\nhttps:\/\/tv\.pressmos\.com\/streams\/jamuna-tv\/index\.m3u8/);
   assert.doesNotMatch(m3u, /disabled-tv/);
 });
 
-test("resolvePortalBrand and findHostMatchedTv handle pressmos and custom TV hostnames", () => {
-  assert.equal(resolvePortalBrand({ adminDomain: "tv.pressmos.com" }, "localhost").title, "tv.pressmos.com");
-  assert.equal(resolvePortalBrand({ adminDomain: "" }, "192.168.0.248").title, "192.168.0.248");
+test("resolvePortalBrand and findHostMatchedTv hide raw IP hostnames and match valid domains", () => {
+  assert.equal(resolvePortalBrand("tv.pressmos.com").title, "tv.pressmos.com");
+  assert.equal(resolvePortalBrand("198.51.100.10").title, "Live TV");
+  assert.equal(resolvePortalBrand("localhost").title, "Live TV");
   assert.equal(findHostMatchedTv(sampleTvs, "asian.example.com")?.id, "asian-tv");
-  assert.equal(findHostMatchedTv(sampleTvs, "tv.pressmos.com"), null);
+  assert.equal(findHostMatchedTv(sampleTvs, "198.51.100.10"), null);
 });
 
-test("public homepage UI avoids the word channel in user-facing copy", () => {
+test("public TV landing page hides relay gateway, admin routes, IP addresses, and the word channel", () => {
   const portalSource = readFileSync(new URL("../src/components/TvPortal.tsx", import.meta.url), "utf8");
+  const tvLibSource = readFileSync(new URL("../src/lib/tv.ts", import.meta.url), "utf8");
   const indexSource = readFileSync(new URL("../src/pages/index.astro", import.meta.url), "utf8");
-  // Ignore API JSON property access `.channels` or `/api/channels`; assert no UI wording mentions channel(s).
+
   const stripped = portalSource
     .replace(/\/api\/channels/g, "")
     .replace(/channels\?:/g, "")
     .replace(/\.channels\b/g, "");
   assert.doesNotMatch(stripped, /\bchannels?\b/i);
   assert.doesNotMatch(indexSource, /\bchannels?\b/i);
+
+  for (const source of [portalSource, tvLibSource, indexSource]) {
+    assert.doesNotMatch(source, /\/api\/platform/);
+    assert.doesNotMatch(source, /\/relay/);
+    assert.doesNotMatch(source, /\/account/);
+    assert.doesNotMatch(source, /\/admin/);
+    assert.doesNotMatch(source, /\bgateway\b/i);
+  }
+
+  // Ensure no non-loopback server IPv4 literals exist anywhere in src/.
+  const srcRoot = new URL("../src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  for (const file of collectFiles(srcRoot)) {
+    const content = readFileSync(file, "utf8");
+    const nonRegex = content.replace(/\/\^.*?\$\//g, "");
+    assert.doesNotMatch(
+      nonRegex,
+      /\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b/,
+      `Unexpected non-loopback IPv4 literal found in ${file}`,
+    );
+  }
 });
