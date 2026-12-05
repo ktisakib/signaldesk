@@ -104,7 +104,8 @@ export default function AccountPanel() {
           <p>Manage your TV identity, service and team access.</p>
         </div>
         <nav>
-          <a href="/relay/">Live channels</a>
+          <a href="/">Live TV</a>
+          <a href="/relay/">Relay admin</a>
           {session.data && <a href="#licenses">Licenses & devices</a>}
           {session.data && (
             <Button

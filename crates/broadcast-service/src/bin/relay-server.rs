@@ -423,11 +423,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let public = Router::new()
         .route(
             "/relay",
-            get(|| async { axum::response::Redirect::temporary("/") }),
+            get(|| async { axum::response::Redirect::temporary("/relay/") }),
         )
         .route(
-            "/relay/",
-            get(|| async { axum::response::Redirect::temporary("/") }),
+            "/account",
+            get(|| async { axum::response::Redirect::temporary("/account/") }),
+        )
+        .route(
+            "/admin",
+            get(|| async { axum::response::Redirect::temporary("/relay/") }),
+        )
+        .route(
+            "/admin/",
+            get(|| async { axum::response::Redirect::temporary("/relay/") }),
         )
         .route(
             "/api/health",

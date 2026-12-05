@@ -428,6 +428,15 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {!accountMode && (
+              <a
+                href="/"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b5edce] hover:text-[#d5f7e4] bg-[#16211b] border border-[#283c30] px-2.5 py-1.5 rounded-lg transition-colors"
+              >
+                <Tv className="size-3.5" />
+                <span>Live TV Portal</span>
+              </a>
+            )}
             {/* Live Status indicator */}
             <div
               className={`pulse-badge ${liveCount > 0 ? "live" : channels.length > 0 ? "offline" : "disabled"}`}
