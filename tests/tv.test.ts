@@ -191,6 +191,10 @@ test("public TV landing page hides relay gateway, admin routes, IP addresses, an
 
   assert.doesNotMatch(portalSource, /Live Wall|Playlist \(\.m3u\)|Relay Admin|\bShare TV\b/);
   assert.doesNotMatch(portalSource, /https:\/\/[^\s"`']*streams|index\.m3u8/);
+  assert.match(logoSource, /\/pressmos-logo\.svg/);
+  assert.match(logoSource, /\/pressmos-logo@2x\.png/);
+  assert.match(logoSource, /\/pressmos-wordmark\.svg/);
+  assert.match(logoSource, /\/pressmos-mark\.svg/);
 
   // Ensure no non-loopback server IPv4 literals exist anywhere in src/.
   const srcRoot = new URL("../src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");

@@ -837,7 +837,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                   </div>
                 ) : (
                   <div className="rounded-xl bg-[#fafafa] border border-[#e4e4e7] p-8 flex flex-col items-center justify-center text-center min-h-[280px]">
-                    <PressmosFullLogo className="h-28 w-auto mb-5" />
+                    <PressmosFullLogo className="h-40 w-auto mb-4" />
                     <p className="text-xs font-medium text-[#606161] max-w-xs leading-relaxed">
                       Modern digital television broadcasting & instant live viewing powered by PRESSmoS.
                     </p>
@@ -1412,7 +1412,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
       {/* White / Light Footer */}
       <footer className="tv-footer">
         <div className="tv-footer-inner">
-          <PressmosWordmark subtitle="Powering Digital Press." />
+          <PressmosFullLogo className="h-20 w-auto" />
 
           <div className="flex flex-wrap items-center gap-6 text-xs font-semibold text-[#606161]">
             <a href="#live-tv" className="hover:text-[#ed1c24] no-underline text-inherit">

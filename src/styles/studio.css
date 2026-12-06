@@ -1952,7 +1952,7 @@ input[type="file"] {
     width: 47px;
     margin-bottom: 12px;
   }
-  .slate-logo > svg {
+  .slate-logo > svg, .slate-logo > img {
     width: 26px;
   }
   .monitor-slate h3 {
