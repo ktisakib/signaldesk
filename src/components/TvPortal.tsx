@@ -393,7 +393,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
     if (typeof document === "undefined") return;
     document.title = selectedTv
       ? `${selectedTv.name} · PRESSmoS TV`
-      : `PRESSmoS · Live TV`;
+      : `PRESSmoS TV · Live TV`;
   }, [selectedTv]);
 
   const selectTv = useCallback((tvId: string | null) => {
@@ -451,7 +451,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
             onClick={() => selectTv(null)}
             className="bg-transparent border-0 p-0 cursor-pointer text-left"
           >
-            <PressmosWordmark subtitle="Powering Digital Press." />
+            <PressmosWordmark tv subtitle="Powering Digital Press." />
           </button>
 
           {!selectedTv && (
@@ -837,9 +837,9 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
                   </div>
                 ) : (
                   <div className="rounded-xl bg-[#fafafa] border border-[#e4e4e7] p-8 flex flex-col items-center justify-center text-center min-h-[280px]">
-                    <PressmosFullLogo className="h-40 w-auto mb-4" />
+                    <PressmosFullLogo tv className="h-40 w-auto mb-4" />
                     <p className="text-xs font-medium text-[#606161] max-w-xs leading-relaxed">
-                      Modern digital television broadcasting & instant live viewing powered by PRESSmoS.
+                      Modern digital television broadcasting & instant live viewing powered by PRESSmoS TV.
                     </p>
                   </div>
                 )}
@@ -1412,7 +1412,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
       {/* White / Light Footer */}
       <footer className="tv-footer">
         <div className="tv-footer-inner">
-          <PressmosFullLogo className="h-20 w-auto" />
+          <PressmosFullLogo tv className="h-20 w-auto" />
 
           <div className="flex flex-wrap items-center gap-6 text-xs font-semibold text-[#606161]">
             <a href="#live-tv" className="hover:text-[#ed1c24] no-underline text-inherit">
@@ -1430,7 +1430,7 @@ export default function TvPortal({ onNotRelay }: TvPortalProps) {
           </div>
 
           <div className="text-xs text-[#606161]">
-            © {new Date().getFullYear()} PRESSmoS · Powering Digital Press.
+            © {new Date().getFullYear()} PRESSmoS TV · Powering Digital Press.
           </div>
         </div>
       </footer>

@@ -194,6 +194,8 @@ test("public TV landing page hides relay gateway, admin routes, IP addresses, an
   assert.match(logoSource, /\/pressmos-logo\.svg/);
   assert.match(logoSource, /\/pressmos-logo@2x\.png/);
   assert.match(logoSource, /\/pressmos-wordmark\.svg/);
+  assert.match(logoSource, /\/pressmos-tv-logo\.svg/);
+  assert.match(logoSource, /\/pressmos-tv-wordmark\.svg/);
   assert.match(logoSource, /\/pressmos-mark\.svg/);
 
   // Ensure no non-loopback server IPv4 literals exist anywhere in src/.
