@@ -62,3 +62,15 @@ export const licenseDevices = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.deviceId] })],
 );
+export const desktopLoginSessions = pgTable("desktop_login_sessions", {
+  id: text("id").primaryKey(),
+  pollTokenHash: text("poll_token_hash").notNull().unique(),
+  deviceId: text("device_id").notNull(),
+  status: text("status").notNull().default("pending"),
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  payload: text("payload"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

@@ -354,8 +354,152 @@ try {
   assert.ok(!JSON.stringify(visible).includes("tokenHash"));
   assert.ok(!JSON.stringify(visible).includes("keyHash"));
   assert.ok(!JSON.stringify(visible).includes(replacement));
+
+  // Desktop web-login pairing flow
+  const desktopId = "55555555-5555-4555-8555-555555555555";
+  const startRes = await control(
+    new Request(origin + "/api/control/desktop-login/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: desktopId }),
+    }),
+  );
+  assert.equal(startRes.status, 200);
+  const started = await startRes.json();
+  assert.ok(started.sessionId && started.pollToken && started.loginUrl);
+
+  const pollPending = await control(
+    new Request(origin + "/api/control/desktop-login/poll", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId: started.sessionId,
+        pollToken: started.pollToken,
+      }),
+    }),
+  );
+  assert.equal(pollPending.status, 200);
+  assert.equal((await pollPending.json()).status, "pending");
+
+  // Reject wrong poll token
+  assert.equal(
+    (
+      await control(
+        new Request(origin + "/api/control/desktop-login/poll", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: started.sessionId,
+            pollToken: "0".repeat(64),
+          }),
+        }),
+      )
+    ).status,
+    403,
+  );
+
+  // Another user cannot bind a channel they do not own
+  assert.equal(
+    (
+      await call(other, "desktop-login/complete", {
+        sessionId: started.sessionId,
+        channelId: "test-news",
+        label: "Hijack",
+        key: replacement,
+      })
+    ).status,
+    403,
+  );
+
+  // First activation on this desktop requires a license key
+  assert.equal(
+    (
+      await call(client, "desktop-login/complete", {
+        sessionId: started.sessionId,
+        channelId: "test-news",
+        label: "Desktop A",
+      })
+    ).status,
+    403,
+  );
+
+  // Release the older device slot so desktopId fits in maxDevices=1
+  const activeDevice = visible.devices.find((d: any) => !d.revoked);
+  assert.equal(
+    (
+      await call(admin, "license-device-revoke", {
+        userId: client.id,
+        deviceId: activeDevice.deviceId,
+      })
+    ).status,
+    200,
+  );
+
+  const completeRes = await call(client, "desktop-login/complete", {
+    sessionId: started.sessionId,
+    channelId: "test-news",
+    label: "Desktop A",
+    key: replacement,
+  });
+  assert.equal(completeRes.status, 200);
+
+  const pollCompleted = await control(
+    new Request(origin + "/api/control/desktop-login/poll", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId: started.sessionId,
+        pollToken: started.pollToken,
+      }),
+    }),
+  );
+  assert.equal(pollCompleted.status, 200);
+  const completedBody = await pollCompleted.json();
+  assert.equal(completedBody.status, "completed");
+  assert.equal(completedBody.profile.channelName, "test-news");
+  assert.equal(completedBody.profile.deviceId, desktopId);
+  assert.ok(completedBody.account.email);
+
+  // Replay poll fails closed
+  assert.equal(
+    (
+      await control(
+        new Request(origin + "/api/control/desktop-login/poll", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: started.sessionId,
+            pollToken: started.pollToken,
+          }),
+        }),
+      )
+    ).status,
+    410,
+  );
+
+  // Re-login on already-registered desktop works without re-entering license key
+  const secondStart = await (
+    await control(
+      new Request(origin + "/api/control/desktop-login/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId: desktopId }),
+      }),
+    )
+  ).json();
+  assert.equal(
+    (
+      await call(client, "desktop-login/complete", {
+        sessionId: secondStart.sessionId,
+        channelId: "other-news",
+        label: "Desktop A",
+      })
+    ).status,
+    200,
+  );
+
   console.log(
-    "PASS: license expiry/renewal, device slots under concurrency, multiple channels per device, rotation/revocation, and secret redaction",
+    "PASS: license expiry/renewal, device slots under concurrency, multiple channels per device, rotation/revocation, secret redaction, and desktop web login",
   );
 } finally {
   await sql.end();

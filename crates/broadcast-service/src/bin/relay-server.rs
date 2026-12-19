@@ -266,13 +266,12 @@ async fn auth(
         .password
         .split_once('.')
         .unwrap_or((&body.password, ""));
-    let is_admin = equal(device_token, &app.admin) || equal(proof, &srt_auth::proof(&app.admin));
     if body.action == "publish"
         && body.protocol == "srt"
         && body.user == id
-        && (is_admin || equal(proof, &srt_auth::proof(&row.get::<String, _>("secret"))))
+        && equal(proof, &srt_auth::proof(&row.get::<String, _>("secret")))
     {
-        if !is_admin && platform::parse_policy(&row.get::<String, _>("policy")).license_required {
+        if platform::parse_policy(&row.get::<String, _>("policy")).license_required {
             if body.id.as_deref().is_none_or(str::is_empty)
                 || !licensed(&app, id, device_token).await
             {
@@ -286,11 +285,6 @@ async fn auth(
                 body.id.unwrap(),
                 (device_token.into(), std::time::Instant::now()),
             );
-        } else if is_admin {
-            if let Some(source_id) = body.id {
-                let mut permits = app.license_permits.lock().await;
-                permits.insert(source_id, (app.admin.clone(), std::time::Instant::now()));
-            }
         }
         StatusCode::NO_CONTENT
     } else {
@@ -323,6 +317,48 @@ async fn connection(
     Ok(Json(
         json!({"streamKey":secret.ok_or((StatusCode::NOT_FOUND,"Channel not found"))?}),
     ))
+}
+fn public_router(app: Arc<App>, root: &str) -> Router {
+    Router::new()
+        .route(
+            "/relay",
+            get(|| async { axum::response::Redirect::temporary("/relay/") }),
+        )
+        .route(
+            "/account",
+            get(|| async { axum::response::Redirect::temporary("/account/") }),
+        )
+        .route(
+            "/admin",
+            get(|| async { axum::response::Redirect::temporary("/account/") }),
+        )
+        .route(
+            "/admin/",
+            get(|| async { axum::response::Redirect::temporary("/account/") }),
+        )
+        .route(
+            "/api/health",
+            get(|| async { Json(json!({"ok":true,"service":"signaldesk-relay"})) }),
+        )
+        .route("/api/channels", get(channels).post(create))
+        .route(
+            "/api/channels/{id}",
+            axum::routing::delete(delete).put(platform::update),
+        )
+        .route(
+            "/api/platform",
+            get(platform::settings).put(platform::save_settings),
+        )
+        .route("/api/admin/channels", get(platform::admin_channels))
+        .route("/streams/{id}/{*file}", get(platform::stream))
+        .route("/live/{*file}", get(platform::domain_stream))
+        .route("/api/channels/{id}/rotate", post(rotate))
+        .route("/api/channels/{id}/connection", get(connection))
+        .fallback_service(
+            ServeDir::new(root).not_found_service(ServeFile::new(format!("{root}/index.html"))),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(4096))
+        .with_state(app)
 }
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -420,46 +456,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         platform::monitor(monitor).await;
     });
     let root = std::env::var("BROADCAST_WEB_ROOT").unwrap_or("/app/web".into());
-    let public = Router::new()
-        .route(
-            "/relay",
-            get(|| async { axum::response::Redirect::temporary("/relay/") }),
-        )
-        .route(
-            "/account",
-            get(|| async { axum::response::Redirect::temporary("/account/") }),
-        )
-        .route(
-            "/admin",
-            get(|| async { axum::response::Redirect::temporary("/relay/") }),
-        )
-        .route(
-            "/admin/",
-            get(|| async { axum::response::Redirect::temporary("/relay/") }),
-        )
-        .route(
-            "/api/health",
-            get(|| async { Json(json!({"ok":true,"service":"signaldesk-relay"})) }),
-        )
-        .route("/api/channels", get(channels).post(create))
-        .route(
-            "/api/channels/{id}",
-            axum::routing::delete(delete).put(platform::update),
-        )
-        .route(
-            "/api/platform",
-            get(platform::settings).put(platform::save_settings),
-        )
-        .route("/api/admin/channels", get(platform::admin_channels))
-        .route("/streams/{id}/{*file}", get(platform::stream))
-        .route("/live/{*file}", get(platform::domain_stream))
-        .route("/api/channels/{id}/rotate", post(rotate))
-        .route("/api/channels/{id}/connection", get(connection))
-        .fallback_service(
-            ServeDir::new(&root).not_found_service(ServeFile::new(format!("{root}/index.html"))),
-        )
-        .layer(axum::extract::DefaultBodyLimit::max(4096))
-        .with_state(Arc::clone(&app));
+    let public = public_router(Arc::clone(&app), &root);
     // Authentication callback has no published port and is inaccessible through the gateway.
     let private = Router::new()
         .route("/tls/allow", get(platform::allow_tls))
@@ -481,6 +478,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
     #[test]
     fn channel_and_auth_boundaries() {
         for v in ["../x", "streams/a", "A", "", "a?x"] {
@@ -489,5 +489,46 @@ mod tests {
         assert!(valid_id("news-1"));
         assert!(equal("secret", "secret"));
         assert!(!equal("secret", "other"));
+    }
+
+    #[tokio::test]
+    async fn admin_routes_redirect_to_account_sign_in() {
+        let db = SqlitePool::connect_lazy("sqlite://:memory:").unwrap();
+        let app = Arc::new(App {
+            db,
+            admin: "a".repeat(32),
+            hook: "b".repeat(32),
+            media: "http://127.0.0.1:9997".into(),
+            hls: "http://127.0.0.1:8888".into(),
+            client: reqwest::Client::new(),
+            streaming: reqwest::Client::new(),
+            changes: Mutex::new(()),
+            limits: platform::Limits::default(),
+            license_url: None,
+            license_permits: Mutex::new(std::collections::HashMap::new()),
+        });
+        let router = public_router(app, "/nonexistent");
+
+        for (path, expected_location) in [
+            ("/admin", "/account/"),
+            ("/admin/", "/account/"),
+            ("/account", "/account/"),
+            ("/relay", "/relay/"),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT, "{path}");
+            assert_eq!(
+                response
+                    .headers()
+                    .get(axum::http::header::LOCATION)
+                    .unwrap(),
+                expected_location,
+                "{path}"
+            );
+        }
     }
 }

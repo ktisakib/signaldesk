@@ -38,6 +38,17 @@ export default function AccountPanel() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [desktopSession, setDesktopSession] = useState("");
+  const [desktopDeviceId, setDesktopDeviceId] = useState("");
+  const [desktopConnectedChannel, setDesktopConnectedChannel] = useState("");
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const sid = params.get("desktopSession") || "";
+    const did = params.get("deviceId") || "";
+    if (sid) setDesktopSession(sid);
+    if (did) setDesktopDeviceId(did);
+  }, []);
   async function load() {
     const response = await fetch("/api/control/overview");
     const value = await response.json();
@@ -82,6 +93,21 @@ export default function AccountPanel() {
   }
   const admin = permits(data?.actor.role, "users");
   const crm = permits(data?.actor.role, "subscriptions");
+  const ownedChannels =
+    data?.channels.filter((c) =>
+      data.owners.some(
+        (o) => o.channelId === c.id && o.userId === data.actor.id,
+      ),
+    ) ?? [];
+  const ownLicense = data?.licenses.find((l) => l.userId === data.actor.id);
+  const desktopAlreadyRegistered =
+    !!desktopDeviceId &&
+    !!data?.devices.some(
+      (d) =>
+        d.userId === data.actor.id &&
+        d.deviceId.toLowerCase() === desktopDeviceId.toLowerCase() &&
+        !d.revoked,
+    );
   const people = (name: string) => (
     <label>
       {name}
@@ -133,7 +159,11 @@ export default function AccountPanel() {
       ) : !session.data ? (
         <section className="account-login">
           <h2>Welcome back</h2>
-          <p>Use the account created by your platform administrator.</p>
+          <p>
+            {desktopSession
+              ? "Sign in with your account to connect SignalDesk Desktop."
+              : "Use the account created by your platform administrator."}
+          </p>
           <form
             onSubmit={(e) =>
               form(e, async (f) => {
@@ -179,6 +209,100 @@ export default function AccountPanel() {
             <strong>{data?.actor.role || "user"}</strong>
             <span>{data?.channels.length ?? 0} channels available</span>
           </div>
+          {desktopConnectedChannel && (
+            <section role="status">
+              <h2>Desktop app connected</h2>
+              <p>
+                SignalDesk Desktop is now linked to{" "}
+                <strong>{desktopConnectedChannel}</strong>. You can return to
+                the desktop application.
+              </p>
+            </section>
+          )}
+          {desktopSession && data && (
+            <section>
+              <h2>Connect SignalDesk Desktop</h2>
+              <p>
+                Authorize your desktop broadcast studio as{" "}
+                <strong>{data.actor.email}</strong>.
+                {desktopDeviceId ? (
+                  <>
+                    {" "}
+                    Installation ID: <code>{desktopDeviceId}</code>
+                  </>
+                ) : null}
+              </p>
+              {ownedChannels.length === 0 ? (
+                <p className="account-error">
+                  No channels are assigned to your account yet. Ask an
+                  administrator to assign a channel before connecting the
+                  desktop app.
+                </p>
+              ) : (
+                <form
+                  className="account-grid"
+                  onSubmit={(e) =>
+                    form(e, async (f) => {
+                      const channelId = String(f.get("channelId"));
+                      await post("desktop-login/complete", {
+                        sessionId: desktopSession,
+                        channelId,
+                        label: f.get("label"),
+                        ...(f.get("key") ? { key: f.get("key") } : {}),
+                      });
+                      setDesktopConnectedChannel(channelId);
+                      setDesktopSession("");
+                      if (typeof window !== "undefined") {
+                        const url = new URL(window.location.href);
+                        url.searchParams.delete("desktopSession");
+                        url.searchParams.delete("deviceId");
+                        window.history.replaceState({}, "", url.toString());
+                      }
+                    })
+                  }
+                >
+                  <label>
+                    Channel
+                    <select
+                      name="channelId"
+                      required
+                      className="account-select"
+                    >
+                      {ownedChannels.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.id})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Device name
+                    <Input
+                      name="label"
+                      maxLength={80}
+                      required
+                      defaultValue="Broadcast Studio"
+                    />
+                  </label>
+                  {ownLicense && !desktopAlreadyRegistered && (
+                    <label>
+                      License key
+                      <Input
+                        name="key"
+                        type="password"
+                        autoComplete="off"
+                        required
+                        placeholder="SD-..."
+                      />
+                    </label>
+                  )}
+                  <Button type="submit" disabled={busy}>
+                    Authorize & connect desktop
+                  </Button>
+                </form>
+              )}
+            </section>
+          )}
           <section>
             <h2>Your TV channels</h2>
             <p>

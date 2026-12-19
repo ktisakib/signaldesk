@@ -6,7 +6,14 @@ import {
   subscriptions,
   supportGrants,
 } from "./db/platform-schema";
-import { licenseControl, licenseOverview, licenseActive } from "./licenses";
+import {
+  licenseControl,
+  licenseOverview,
+  licenseActive,
+  desktopLoginStart,
+  desktopLoginPoll,
+  desktopLoginComplete,
+} from "./licenses";
 import { licenses } from "./db/platform-schema";
 import { auth } from "./auth";
 import { permits } from "./permissions";
@@ -14,6 +21,19 @@ import { permits } from "./permissions";
 export async function control(req: Request): Promise<Response> {
   const fail = (status: number, error: string) =>
     Response.json({ error }, { status });
+  const path = new URL(req.url).pathname.replace("/api/control/", "");
+  if (path === "desktop-login/start" && req.method === "POST") {
+    const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      return fail(400, "Expected an object");
+    return desktopLoginStart(body);
+  }
+  if (path === "desktop-login/poll" && req.method === "POST") {
+    const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      return fail(400, "Expected an object");
+    return desktopLoginPoll(body);
+  }
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return fail(401, "Sign in required");
   const actor = session.user;
@@ -25,7 +45,6 @@ export async function control(req: Request): Promise<Response> {
     req.headers.get("origin") !== new URL(process.env.BETTER_AUTH_URL!).origin
   )
     return fail(403, "Invalid origin");
-  const path = new URL(req.url).pathname.replace("/api/control/", "");
   const relay = async (path: string, method = "GET", body?: unknown) => {
     const response = await fetch(
       new URL(path, process.env.RELAY_INTERNAL_URL || "http://relay:9790"),
@@ -115,6 +134,12 @@ export async function control(req: Request): Promise<Response> {
     return fail(400, "Expected an object");
   if (path.startsWith("license-") && req.method === "POST")
     return licenseControl(actor, path, body, relay);
+  if (path === "desktop-login/complete" && req.method === "POST")
+    return desktopLoginComplete(
+      { id: actor.id, name: actor.name, email: actor.email },
+      body,
+      relay,
+    );
   const validId = (id: unknown): id is string =>
     typeof id === "string" && /^[a-z0-9][a-z0-9-]{0,47}$/.test(id);
   const name = typeof body.name === "string" ? body.name.trim() : "";

@@ -15,6 +15,7 @@ use tokio::{
 };
 
 const CONFIG_FILE: &str = "relay.json";
+const DEFAULT_ACCOUNT_URL: &str = "https://tv.pressmos.com";
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -28,6 +29,10 @@ struct SavedConfig {
     device_token: Option<String>,
     #[serde(default)]
     device_id: Option<String>,
+    #[serde(default)]
+    account_name: Option<String>,
+    #[serde(default)]
+    account_email: Option<String>,
 }
 
 impl SavedConfig {
@@ -74,15 +79,14 @@ impl SavedConfig {
             ));
         }
         if self.device_token.is_some() != self.device_id.is_some()
-            || self.device_token.as_ref().is_some_and(|t| {
-                let is_hex_64 = t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit());
-                let is_admin_token = t.len() >= 32 && t.bytes().all(|b| b.is_ascii_graphic());
-                !is_hex_64 && !is_admin_token
-            })
+            || self
+                .device_token
+                .as_ref()
+                .is_some_and(|t| t.len() != 64 || !t.bytes().all(|b| b.is_ascii_hexdigit()))
             || self
                 .device_id
                 .as_ref()
-                .is_some_and(|id| uuid::Uuid::parse_str(id).is_err() && id != "admin")
+                .is_some_and(|id| uuid::Uuid::parse_str(id).is_err())
         {
             return Err(invalid("Invalid licensed device profile"));
         }
@@ -98,6 +102,8 @@ struct PublicConfig {
     host: String,
     port: u16,
     viewer_url: String,
+    account_name: Option<String>,
+    account_email: Option<String>,
 }
 
 impl From<Option<&SavedConfig>> for PublicConfig {
@@ -108,6 +114,8 @@ impl From<Option<&SavedConfig>> for PublicConfig {
             host: config.map(|c| c.host.clone()).unwrap_or_default(),
             port: config.map(|c| c.port).unwrap_or(8890),
             viewer_url: config.map(|c| c.viewer_url.clone()).unwrap_or_default(),
+            account_name: config.and_then(|c| c.account_name.clone()),
+            account_email: config.and_then(|c| c.account_email.clone()),
         }
     }
 }
@@ -139,9 +147,17 @@ struct RelayRuntime {
     task: Option<JoinHandle<()>>,
 }
 
+#[derive(Clone)]
+struct PendingLogin {
+    session_id: String,
+    poll_token: String,
+    server_url: String,
+}
+
 #[derive(Default)]
 pub(super) struct RemoteRelay {
     runtime: Mutex<RelayRuntime>,
+    pending_login: Mutex<Option<PendingLogin>>,
 }
 
 fn storage_error() -> ApiError {
@@ -210,6 +226,8 @@ struct ConfigUpdate {
     stream_key: Option<String>,
     device_token: Option<String>,
     device_id: Option<String>,
+    account_name: Option<String>,
+    account_email: Option<String>,
 }
 
 async fn put_config(
@@ -246,10 +264,16 @@ async fn put_config(
                 .filter(|c| c.channel_name == body.channel_name && c.host == body.host)
                 .and_then(|c| c.device_id.clone())
         }),
+        account_name: body
+            .account_name
+            .map(|v| v.trim().chars().take(120).collect()),
+        account_email: body
+            .account_email
+            .map(|v| v.trim().chars().take(160).collect()),
     };
     config.validate()?;
     if let Some(id) = &config.device_id {
-        if id != "admin" && id != &installation_id(&state.home).await? {
+        if id != &installation_id(&state.home).await? {
             return Err(invalid("This licensed profile belongs to another installation. Activate this computer's installation ID."));
         }
     }
@@ -520,6 +544,213 @@ async fn device_id(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
     ))
 }
 
+fn account_base_url() -> Result<String, ApiError> {
+    let raw = std::env::var("SIGNALDESK_ACCOUNT_URL")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_ACCOUNT_URL.to_string());
+    let parsed = reqwest::Url::parse(&raw)
+        .map_err(|_| invalid("Invalid web application sign-in address"))?;
+    let loopback = parsed
+        .host_str()
+        .is_some_and(|h| h == "localhost" || h == "127.0.0.1");
+    if parsed.scheme() != "https" && !(parsed.scheme() == "http" && loopback) {
+        return Err(invalid("Web sign-in address must use HTTPS"));
+    }
+    Ok(raw)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StartLoginReply {
+    session_id: String,
+    poll_token: String,
+    login_url: String,
+    expires_at: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LoginProfile {
+    channel_name: String,
+    host: String,
+    port: u16,
+    viewer_url: String,
+    stream_key: String,
+    #[serde(default)]
+    device_token: Option<String>,
+    #[serde(default)]
+    device_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct LoginAccount {
+    name: String,
+    email: String,
+}
+
+#[derive(Deserialize)]
+struct PollLoginReply {
+    status: String,
+    profile: Option<LoginProfile>,
+    account: Option<LoginAccount>,
+    error: Option<String>,
+}
+
+async fn login_start(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
+    let _action = state.actions.lock().await;
+    if state.relay.runtime.lock().await.stop.is_some() {
+        return Err(invalid(
+            "Stop broadcasting to the relay before signing into another channel",
+        ));
+    }
+    let server_url = account_base_url()?;
+    let id = installation_id(&state.home).await?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| invalid("Cannot initialize web sign-in client"))?;
+    let response = client
+        .post(format!("{server_url}/api/control/desktop-login/start"))
+        .json(&json!({ "deviceId": id }))
+        .send()
+        .await
+        .map_err(|_| invalid("Cannot reach the web application to start sign-in"))?;
+    if !response.status().is_success() {
+        let msg = response
+            .json::<Value>()
+            .await
+            .ok()
+            .and_then(|v| v["error"].as_str().map(String::from))
+            .unwrap_or_else(|| "Web sign-in is unavailable".into());
+        return Err(invalid(msg));
+    }
+    let started: StartLoginReply = response
+        .json()
+        .await
+        .map_err(|_| invalid("Invalid sign-in response from web application"))?;
+    *state.relay.pending_login.lock().await = Some(PendingLogin {
+        session_id: started.session_id.clone(),
+        poll_token: started.poll_token,
+        server_url,
+    });
+    Ok(Json(json!({
+        "sessionId": started.session_id,
+        "loginUrl": started.login_url,
+        "expiresAt": started.expires_at,
+    })))
+}
+
+async fn login_poll(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
+    let pending = state
+        .relay
+        .pending_login
+        .lock()
+        .await
+        .clone()
+        .ok_or_else(|| invalid("Start web sign-in first"))?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| invalid("Cannot poll web sign-in"))?;
+    let response = client
+        .post(format!(
+            "{}/api/control/desktop-login/poll",
+            pending.server_url
+        ))
+        .json(&json!({
+            "sessionId": pending.session_id,
+            "pollToken": pending.poll_token,
+        }))
+        .send()
+        .await
+        .map_err(|_| invalid("Cannot reach the web application while waiting for sign-in"))?;
+    if response.status() == reqwest::StatusCode::GONE
+        || response.status() == reqwest::StatusCode::NOT_FOUND
+    {
+        *state.relay.pending_login.lock().await = None;
+        return Ok(Json(json!({
+            "status": "expired",
+            "error": "Web sign-in session expired. Start again.",
+        })));
+    }
+    if !response.status().is_success() {
+        let msg = response
+            .json::<Value>()
+            .await
+            .ok()
+            .and_then(|v| v["error"].as_str().map(String::from))
+            .unwrap_or_else(|| "Web sign-in check failed".into());
+        return Err(invalid(msg));
+    }
+    let reply: PollLoginReply = response
+        .json()
+        .await
+        .map_err(|_| invalid("Invalid sign-in confirmation from web application"))?;
+    match reply.status.as_str() {
+        "pending" => Ok(Json(json!({ "status": "pending" }))),
+        "expired" => {
+            *state.relay.pending_login.lock().await = None;
+            Ok(Json(json!({
+                "status": "expired",
+                "error": reply.error.unwrap_or_else(|| "Web sign-in expired".into()),
+            })))
+        }
+        "completed" => {
+            let profile = reply
+                .profile
+                .ok_or_else(|| invalid("Web application did not return channel credentials"))?;
+            let _action = state.actions.lock().await;
+            if state.relay.runtime.lock().await.stop.is_some() {
+                return Err(invalid(
+                    "Stop broadcasting before changing the active channel",
+                ));
+            }
+            let expected_id = installation_id(&state.home).await?;
+            if let Some(id) = &profile.device_id {
+                if id != &expected_id {
+                    return Err(invalid(
+                        "Returned profile belongs to a different installation",
+                    ));
+                }
+            }
+            let config = SavedConfig {
+                channel_name: profile.channel_name.trim().to_string(),
+                host: profile.host.trim().to_string(),
+                port: profile.port,
+                viewer_url: profile.viewer_url.trim().trim_end_matches('/').to_string(),
+                stream_key: profile.stream_key.trim().to_string(),
+                device_token: profile.device_token,
+                device_id: profile.device_id,
+                account_name: reply
+                    .account
+                    .as_ref()
+                    .map(|a| a.name.trim().chars().take(120).collect()),
+                account_email: reply
+                    .account
+                    .as_ref()
+                    .map(|a| a.email.trim().chars().take(160).collect()),
+            };
+            config.validate()?;
+            save(&state.home, &config).await?;
+            *state.relay.pending_login.lock().await = None;
+            Ok(Json(json!({
+                "status": "completed",
+                "config": PublicConfig::from(Some(&config)),
+            })))
+        }
+        _ => Err(invalid("Unexpected sign-in status from web application")),
+    }
+}
+
+async fn login_cancel(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
+    *state.relay.pending_login.lock().await = None;
+    Ok(Json(json!({ "ok": true })))
+}
+
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/device-id", get(device_id))
@@ -527,6 +758,9 @@ pub(super) fn router() -> Router<Arc<AppState>> {
             "/config",
             get(get_config).put(put_config).delete(clear_config),
         )
+        .route("/login/start", post(login_start))
+        .route("/login/poll", post(login_poll))
+        .route("/login/cancel", post(login_cancel))
         .route("/status", get(get_status))
         .route("/test", post(test_connection))
         .route("/start", post(start))
@@ -570,10 +804,13 @@ mod tests {
             stream_key: "test-private-key-123456789".into(),
             device_token: None,
             device_id: None,
+            account_name: Some("Newsroom".into()),
+            account_email: Some("news@example.test".into()),
         };
         assert!(c.validate().is_ok());
         let public = serde_json::to_string(&PublicConfig::from(Some(&c))).unwrap();
         assert!(!public.contains(&c.stream_key));
+        assert!(public.contains("news@example.test"));
         let args = relay_args(8554, &c);
         let target = args.last().unwrap();
         assert!(!target
@@ -590,8 +827,13 @@ mod tests {
             .contains("streamid=publish:streams/news-a:news-a:"));
         c.device_token = Some("a".repeat(64));
         assert!(c.validate().is_err());
+        c.device_id = Some("admin".into());
+        assert!(c.validate().is_err());
         c.device_id = Some(uuid::Uuid::new_v4().to_string());
         assert!(c.validate().is_ok());
+        c.device_token = Some("z".repeat(40));
+        assert!(c.validate().is_err());
+        c.device_token = Some("a".repeat(64));
         assert!(relay_args(8554, &c)
             .last()
             .unwrap()
@@ -604,5 +846,15 @@ mod tests {
         c.channel_name = "news-a".into();
         c.viewer_url = "http://user:secret@host/".into();
         assert!(c.validate().is_err());
+    }
+    #[test]
+    fn desktop_web_login_rejects_non_https_remote_urls() {
+        std::env::remove_var("SIGNALDESK_ACCOUNT_URL");
+        assert_eq!(account_base_url().unwrap(), DEFAULT_ACCOUNT_URL);
+        std::env::set_var("SIGNALDESK_ACCOUNT_URL", "http://127.0.0.1:4321/");
+        assert_eq!(account_base_url().unwrap(), "http://127.0.0.1:4321");
+        std::env::set_var("SIGNALDESK_ACCOUNT_URL", "http://evil.example");
+        assert!(account_base_url().is_err());
+        std::env::remove_var("SIGNALDESK_ACCOUNT_URL");
     }
 }

@@ -15,6 +15,13 @@
       "when": 1794892518522,
       "tag": "0001_warm_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797230004069,
+      "tag": "0002_wooden_centennial",
+      "breakpoints": true
     }
   ]
 }

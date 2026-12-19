@@ -98,6 +98,16 @@ export async function pickMedia(): Promise<string | null> {
   return isTauri() ? invoke<string | null>("pick_media") : null;
 }
 
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauri()) {
+    await invoke("open_external_url", { url });
+    return;
+  }
+  if (typeof window !== "undefined") {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

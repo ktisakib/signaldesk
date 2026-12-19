@@ -2,11 +2,18 @@ import {
   createHash,
   createHmac,
   randomBytes,
+  randomUUID,
   timingSafeEqual,
 } from "node:crypto";
-import { and, eq, gt, or, isNull, sql as sqlQuery } from "drizzle-orm";
+import { and, eq, gt, lt, or, isNull, sql as sqlQuery } from "drizzle-orm";
 import { db } from "./db/client";
-import { licenses, licenseDevices, channelOwners } from "./db/platform-schema";
+import {
+  licenses,
+  licenseDevices,
+  channelOwners,
+  subscriptions,
+  desktopLoginSessions,
+} from "./db/platform-schema";
 import { user } from "./db/auth-schema";
 import { permits } from "./permissions";
 export const digest = (value: string) =>
@@ -305,4 +312,226 @@ export async function publicationAllowed(req: Request) {
   return device
     ? new Response(null, { status: 204 })
     : fail(403, "License or device unavailable");
+}
+const UUID_RE =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export async function desktopLoginStart(body: any) {
+  if (typeof body.deviceId !== "string" || !UUID_RE.test(body.deviceId))
+    return fail(400, "Valid desktop installation ID required");
+  const deviceId = body.deviceId.toLowerCase();
+  const now = new Date();
+  await db
+    .delete(desktopLoginSessions)
+    .where(lt(desktopLoginSessions.expiresAt, now));
+  const sessionId = randomUUID();
+  const pollToken = randomBytes(32).toString("hex");
+  const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+  await db.insert(desktopLoginSessions).values({
+    id: sessionId,
+    pollTokenHash: digest(pollToken),
+    deviceId,
+    status: "pending",
+    expiresAt,
+  });
+  const login = new URL("/account/", process.env.BETTER_AUTH_URL!);
+  login.searchParams.set("desktopSession", sessionId);
+  login.searchParams.set("deviceId", deviceId);
+  return Response.json({
+    sessionId,
+    pollToken,
+    expiresAt: expiresAt.toISOString(),
+    loginUrl: login.toString(),
+  });
+}
+export async function desktopLoginPoll(body: any) {
+  if (
+    typeof body.sessionId !== "string" ||
+    !UUID_RE.test(body.sessionId) ||
+    typeof body.pollToken !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(body.pollToken)
+  )
+    return fail(400, "Invalid sign-in poll request");
+  const [session] = await db
+    .select()
+    .from(desktopLoginSessions)
+    .where(eq(desktopLoginSessions.id, body.sessionId.toLowerCase()));
+  if (!session)
+    return Response.json(
+      { status: "expired", error: "Sign-in session not found" },
+      { status: 404 },
+    );
+  const suppliedHash = Buffer.from(digest(body.pollToken.toLowerCase()), "hex");
+  const storedHash = Buffer.from(session.pollTokenHash, "hex");
+  if (
+    suppliedHash.length !== storedHash.length ||
+    !timingSafeEqual(suppliedHash, storedHash)
+  )
+    return fail(403, "Invalid sign-in poll token");
+  if (session.expiresAt <= new Date() || session.status === "consumed")
+    return Response.json(
+      { status: "expired", error: "Sign-in session expired" },
+      { status: 410 },
+    );
+  if (session.status === "pending")
+    return Response.json({ status: "pending" });
+  const updated = await db
+    .update(desktopLoginSessions)
+    .set({ status: "consumed", payload: null })
+    .where(
+      and(
+        eq(desktopLoginSessions.id, session.id),
+        eq(desktopLoginSessions.status, "completed"),
+      ),
+    )
+    .returning({ id: desktopLoginSessions.id });
+  if (!updated.length || !session.payload)
+    return Response.json(
+      { status: "expired", error: "Sign-in session already used" },
+      { status: 410 },
+    );
+  return Response.json({
+    status: "completed",
+    ...JSON.parse(session.payload),
+  });
+}
+export async function desktopLoginComplete(
+  actor: { id: string; name: string; email: string },
+  body: any,
+  relay: Relay,
+) {
+  if (
+    typeof body.sessionId !== "string" ||
+    !UUID_RE.test(body.sessionId) ||
+    typeof body.channelId !== "string" ||
+    !/^[a-z0-9][a-z0-9-]{0,47}$/.test(body.channelId) ||
+    typeof body.label !== "string" ||
+    !body.label.trim() ||
+    body.label.length > 80 ||
+    (body.key !== undefined &&
+      (typeof body.key !== "string" || body.key.length > 128))
+  )
+    return fail(
+      400,
+      "Choose a channel, device name, and valid sign-in session",
+    );
+  const sessionId = body.sessionId.toLowerCase();
+  const channelId = body.channelId;
+  const label = body.label.trim();
+  const suppliedKey = typeof body.key === "string" ? body.key.trim() : "";
+  return db.transaction(async (tx) => {
+    const [session] = await tx
+      .select()
+      .from(desktopLoginSessions)
+      .where(eq(desktopLoginSessions.id, sessionId))
+      .for("update");
+    if (!session) return fail(404, "Desktop sign-in session not found");
+    if (session.status !== "pending" || session.expiresAt <= new Date())
+      return fail(410, "Desktop sign-in session expired. Start again in the desktop app.");
+    const [owner] = await tx
+      .select()
+      .from(channelOwners)
+      .where(eq(channelOwners.channelId, channelId));
+    if (owner?.userId !== actor.id)
+      return fail(403, "Channel does not belong to this account");
+    const channel = (await relay("/api/channels")).channels.find(
+      (c: any) => c.id === channelId,
+    );
+    if (!channel) return fail(404, "Channel not found");
+    const [license] = await tx
+      .select()
+      .from(licenses)
+      .where(eq(licenses.userId, actor.id))
+      .for("update");
+    const [sub] = await tx
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.userId, actor.id));
+    let deviceAuth: { deviceId: string; deviceToken: string } | undefined;
+    if (license) {
+      if (!licenseActive(license))
+        return fail(403, "License expired or revoked");
+      const devices = await tx
+        .select()
+        .from(licenseDevices)
+        .where(eq(licenseDevices.userId, actor.id));
+      const existing = devices.find(
+        (d) => d.deviceId === session.deviceId && !d.revoked,
+      );
+      if (!existing) {
+        if (
+          !suppliedKey ||
+          !timingSafeEqual(
+            Buffer.from(license.keyHash, "hex"),
+            Buffer.from(digest(suppliedKey), "hex"),
+          )
+        )
+          return fail(403, "Enter your valid license key to activate this device");
+        if (devices.filter((d) => !d.revoked).length >= license.maxDevices)
+          return fail(
+            409,
+            "Device limit reached. Ask an administrator to release an unused installation.",
+          );
+      } else if (
+        suppliedKey &&
+        !timingSafeEqual(
+          Buffer.from(license.keyHash, "hex"),
+          Buffer.from(digest(suppliedKey), "hex"),
+        )
+      ) {
+        return fail(403, "License key does not match this account");
+      }
+      const token = createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
+        .update(license.keyHash + ":" + session.deviceId)
+        .digest("hex");
+      const value = {
+        userId: actor.id,
+        deviceId: session.deviceId,
+        label,
+        tokenHash: digest(token),
+        revoked: false,
+        activatedAt: new Date(),
+      };
+      await tx
+        .insert(licenseDevices)
+        .values(value)
+        .onConflictDoUpdate({
+          target: [licenseDevices.userId, licenseDevices.deviceId],
+          set: value,
+        });
+      deviceAuth = { deviceId: session.deviceId, deviceToken: token };
+    } else {
+      if (channel.policy?.licenseRequired)
+        return fail(403, "An active license is required for this channel");
+      if (
+        !sub ||
+        sub.status !== "active" ||
+        (sub.expiresAt && sub.expiresAt <= new Date())
+      )
+        return fail(403, "Active license or subscription required");
+    }
+    const platform = await relay("/api/platform");
+    const connection = await relay(`/api/channels/${channelId}/connection`);
+    const fallbackOrigin = new URL(process.env.BETTER_AUTH_URL!);
+    const profile = {
+      format: "signaldesk-connection-v1",
+      channelName: channelId,
+      host: platform.publicHost || fallbackOrigin.hostname,
+      port: platform.srtPort || 8890,
+      viewerUrl: platform.publicWebUrl || fallbackOrigin.origin,
+      streamKey: connection.streamKey,
+      ...(deviceAuth ?? {}),
+    };
+    await tx
+      .update(desktopLoginSessions)
+      .set({
+        status: "completed",
+        userId: actor.id,
+        payload: JSON.stringify({
+          profile,
+          account: { name: actor.name, email: actor.email },
+        }),
+      })
+      .where(eq(desktopLoginSessions.id, session.id));
+    return Response.json({ ok: true, channelName: channelId });
+  });
 }

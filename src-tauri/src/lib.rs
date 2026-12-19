@@ -242,6 +242,51 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     Err("Engine is still shutting down. Retry the update.".into())
 }
 
+#[tauri::command]
+async fn open_external_url(url: String) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(url.trim()).map_err(|_| "Invalid URL".to_string())?;
+    let loopback = parsed
+        .host_str()
+        .is_some_and(|h| h == "localhost" || h == "127.0.0.1");
+    if parsed.scheme() != "https" && !(parsed.scheme() == "http" && loopback) {
+        return Err("Only HTTPS sign-in links can be opened".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("Invalid sign-in URL".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", parsed.as_str()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Could not open web browser: {e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(parsed.as_str())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Could not open web browser: {e}"))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(parsed.as_str())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Could not open web browser: {e}"))?;
+    }
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -251,7 +296,8 @@ pub fn run() {
             pick_media,
             pick_media_files,
             check_update,
-            install_update
+            install_update,
+            open_external_url
         ])
         .run(tauri::generate_context!())
         .expect("Unable to run the SignalDesk desktop app");

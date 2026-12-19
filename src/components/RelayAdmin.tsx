@@ -431,6 +431,16 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     platform.publicWebUrl || (typeof window !== "undefined" ? window.location.origin : "")
   ).replace(/\/$/, "");
 
+  if (session.isPending && !unlocked && !accountMode) {
+    return (
+      <div className="admin-shell flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-[#141a17] border border-[#232c26] rounded-2xl p-6 text-center text-sm text-[#a1b4a7]">
+          Checking your session…
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthorized) {
     return (
       <div className="admin-shell flex items-center justify-center p-6">
@@ -448,6 +458,36 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
           </div>
 
           <div className="p-6">
+            {session.data && !isAdminSession && (
+              <div className="admin-toast-banner error mb-4 flex-col items-start gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>
+                    Signed in as {session.data.user.name} ({currentActorRole || "user"}). Administrator access is required for Relay Administration.
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <a
+                    href="/account/"
+                    className="text-xs font-semibold underline text-[#f0f5f1]"
+                  >
+                    Open Account Portal
+                  </a>
+                  <button
+                    type="button"
+                    className="text-xs font-semibold underline text-[#fca5a5]"
+                    onClick={() => {
+                      void work(async () => {
+                        await authClient.signOut();
+                        setOverview(null);
+                      });
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </div>
+              </div>
+            )}
             {error && (
               <div className="admin-toast-banner error mb-4">
                 <AlertCircle className="size-4 shrink-0" />
@@ -887,7 +927,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       <tr>
                         <td colSpan={6} className="text-center py-10 text-[#7c8d82]">
                           No channels configured yet.{" "}
-                          {unlocked ? (
+                          {isAdmin ? (
                             <button
                               className="text-[#b5edce] underline hover:text-[#9fe0bc] ml-1"
                               onClick={() => setShowCreateChannelModal(true)}
