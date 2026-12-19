@@ -161,9 +161,13 @@ export default function Rundown({
   const locked = disabled || saving;
   return (
     <>
-      {active && currentIndex < 0 && <p role="status" className="program-playing">On air · {status.currentTitle} · {duration(status.currentElapsedSeconds ?? 0)} elapsed</p>}
-      <div className="rundown-tools">
-        <span className="rundown-tools-hint">
+      {active && currentIndex < 0 && (
+        <p role="status" className={`${studioCls.programPlaying} py-2.5 px-[22px] text-xs`}>
+          On air · {status.currentTitle} · {duration(status.currentElapsedSeconds ?? 0)} elapsed
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-3 flex-wrap py-3 px-[22px] text-[#939598] text-xs border-t border-[#2c2d32]">
+        <span className="flex items-center gap-2 flex-1 min-w-[200px]">
           {saving ? (
             <>
               <Loader2 size={14} className="animate-spin" /> Saving order…
@@ -174,7 +178,11 @@ export default function Rundown({
         </span>
         <button
           type="button"
-          className={`repeat-toggle-btn ${isRepeating ? "active" : ""}`}
+          className={`inline-flex items-center gap-2 py-1.5 px-3.5 rounded-full text-xs font-medium cursor-pointer transition-all duration-150 border select-none disabled:opacity-50 disabled:cursor-not-allowed ${
+            isRepeating
+              ? "bg-[#ed1c24]/14 border-[#ed1c24]/40 text-[#ff6b70] hover:enabled:bg-[#ed1c24]/24"
+              : "border-[#2c2d32] bg-white/[0.05] text-[#939598] hover:enabled:bg-white/[0.1] hover:enabled:text-white"
+          }`}
           onClick={handleToggleRepeat}
           disabled={disabled || togglingRepeat}
           title={
@@ -192,7 +200,14 @@ export default function Rundown({
           <span>
             Repeat playlist: <strong>{isRepeating ? "On" : "Off"}</strong>
           </span>
-          <span className="repeat-indicator-dot" aria-hidden="true" />
+          <span
+            className={`size-1.5 rounded-full ${
+              isRepeating
+                ? "bg-current shadow-[0_0_6px_currentColor]"
+                : "bg-[#64748b]"
+            }`}
+            aria-hidden="true"
+          />
         </button>
       </div>
       <DndContext
@@ -224,7 +239,7 @@ export default function Rundown({
           items={order.map((e) => e.uid)}
           strategy={verticalListSortingStrategy}
         >
-          <div className="rundown-header">
+          <div className="grid grid-cols-[minmax(0,1fr)_88px] sm:grid-cols-[55px_minmax(0,1fr)_60px_96px] md:grid-cols-[90px_minmax(0,1fr)_90px_110px] items-center gap-[11px] sm:gap-2.5 md:gap-3.5 py-[15px] px-4 md:px-[22px] text-[#939598] text-[9px] tracking-[1px] bg-[#151619] [&>span:first-child]:hidden sm:[&>span:first-child]:inline [&>span:nth-child(3)]:hidden sm:[&>span:nth-child(3)]:inline">
             <span>START</span>
             <span>PROGRAM</span>
             <span>DURATION</span>
@@ -260,7 +275,7 @@ export default function Rundown({
         </SortableContext>
         <DragOverlay>
           {selected ? (
-            <div className="rundown-drag-overlay">
+            <div className="flex items-center gap-3.5 p-5 bg-[#18191c] border border-[#ed1c24] rounded-[10px] shadow-[0_14px_40px_rgba(0,0,0,0.53)] text-[13px] [&_strong]:flex-1 [&_strong]:min-w-0 [&_strong]:truncate">
               <GripVertical size={18} />
               <strong>{selected.item.title}</strong>
               <span>{duration(selected.item.durationSeconds)}</span>
@@ -269,7 +284,9 @@ export default function Rundown({
         </DragOverlay>
       </DndContext>
       <p
-        className={error ? "form-error rundown-feedback" : "rundown-feedback"}
+        className={`text-xs ${error ? studioCls.formError : "text-[#d4d4d8]"} ${
+          error || message ? "py-3.5 px-[22px]" : "px-[22px]"
+        }`}
         role={error ? "alert" : "status"}
       >
         {error || message}
@@ -319,16 +336,18 @@ function SortableRow({
         transition,
         opacity: isDragging ? 0.3 : 1,
       }}
-      className={`rundown-row sortable-row ${playing ? "program-playing" : ""}`}
+      className={`bg-[#18191c] grid grid-cols-[minmax(0,1fr)_88px] sm:grid-cols-[55px_minmax(0,1fr)_60px_96px] md:grid-cols-[90px_minmax(0,1fr)_90px_110px] items-center gap-[11px] sm:gap-2.5 md:gap-3.5 py-[18px] px-4 md:px-[22px] border-t border-[#2c2d32] text-[11px] [&>span.font-mono]:hidden sm:[&>span.font-mono]:inline ${
+        playing ? studioCls.programPlaying : ""
+      }`}
     >
-      <span className="mono muted" title={`Offset ${duration(offset)}`}>
+      <span className={`${studioCls.mono} ${studioCls.muted}`} title={`Offset ${duration(offset)}`}>
         {clock}
       </span>
-      <div className="rundown-title">
+      <div className="flex items-center gap-2 md:gap-3 min-w-0 [&>div]:min-w-0 [&_strong]:block [&_strong]:font-medium [&_strong]:text-[11px] [&_strong]:truncate [&_small]:block [&_small]:text-[#939598] [&_small]:text-[9px] md:[&_small]:text-[10px] [&_small]:mt-[5px] [&_small]:truncate [&_small]:max-w-[260px]">
         <Button
           ref={setActivatorNodeRef}
           id={`queue-handle-${entry.uid}`}
-          className="drag-handle"
+          className="touch-none cursor-grab active:cursor-grabbing disabled:cursor-not-allowed shrink-0"
           variant="ghost"
           size="icon-sm"
           disabled={disabled}
@@ -338,12 +357,12 @@ function SortableRow({
         >
           <GripVertical size={17} />
         </Button>
-        <span className="media-thumb">
+        <span className={`hidden md:grid ${studioCls.mediaThumb}`}>
           <Film size={19} />
         </span>
         <div>
           <strong>
-            {playing && <span className="on-air-label">ON AIR </span>}
+            {playing && <span className={studioCls.onAirLabel}>ON AIR </span>}
             {item.title}
           </strong>
           <small>
@@ -353,8 +372,8 @@ function SortableRow({
           </small>
         </div>
       </div>
-      <span className="mono">{duration(item.durationSeconds)}</span>
-      <div className="row-actions">
+      <span className={studioCls.mono}>{duration(item.durationSeconds)}</span>
+      <div className="flex items-center gap-0 sm:gap-[5px] justify-end flex-wrap sm:flex-nowrap">
         <Button
           size="icon-sm"
           variant="ghost"

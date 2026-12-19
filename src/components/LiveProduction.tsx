@@ -329,18 +329,22 @@ export default function LiveProduction() {
       })),
   ];
 
+  const productionBodyCls = "pt-2 px-[15px] pb-[22px] sm:px-[22px]";
+  const actionsCls = "flex flex-wrap items-center gap-2.5 [&_[data-slot=button]]:whitespace-normal [&_[data-slot=button]]:h-auto [&_[data-slot=button]]:min-h-[34px] [&_[data-slot=button]]:py-[7px]";
+  const selectTriggerCls = "w-full max-w-full h-[38px] border-[#383940] bg-[#16171a] rounded-[5px] text-xs";
+
   return (
-    <div className="live-production">
-      <section className="panel camera-panel" aria-labelledby="camera-heading">
-        <div className="panel-heading">
+    <div className="grid grid-cols-1 min-[1120px]:grid-cols-[minmax(0,1.2fr)_minmax(310px,1fr)] gap-[22px] items-start">
+      <section className={`${studioCls.panel} min-w-0`} aria-labelledby="camera-heading">
+        <div className={studioCls.panelHeadingBordered}>
           <h2 id="camera-heading">
             <Camera size={16} /> Camera & microphone
           </h2>
           <Badge
             className={
               cameraActive && status?.state === "live"
-                ? "on-air-badge"
-                : "standby-badge"
+                ? studioCls.onAirBadge
+                : studioCls.standbyBadge
             }
           >
             {cameraActive
@@ -350,7 +354,7 @@ export default function LiveProduction() {
               : "PREVIEW"}
           </Badge>
         </div>
-        <div className="camera-preview">
+        <div className="w-full aspect-video min-h-[180px] bg-[#0c0c0e] relative overflow-hidden [&_video]:w-full [&_video]:h-full [&_video]:object-contain [&_video[hidden]]:hidden">
           <video
             ref={previewElement}
             autoPlay
@@ -360,22 +364,22 @@ export default function LiveProduction() {
             hidden={!previewReady}
           />
           {!previewReady && (
-            <div className="camera-slate">
+            <div className="h-full flex flex-col items-center justify-center gap-2 sm:gap-3 text-center p-[15px] sm:p-[22px] bg-[linear-gradient(#ffffff0b_1px,transparent_1px),linear-gradient(90deg,#ffffff0b_1px,transparent_1px)] bg-[length:36px_36px] [&_svg]:text-[#939598] [&_svg]:shrink-0 [&_strong]:text-sm sm:[&_strong]:text-[17px] [&_strong]:font-medium [&_p]:text-[#939598] [&_p]:text-[11px] [&_p]:leading-[1.7]">
               <Camera size={34} />
               <strong>Your next live story starts here.</strong>
               <p>Preview your camera privately, then take it on air.</p>
             </div>
           )}
           {previewReady && (
-            <span className="camera-preview-label">
+            <span className="absolute left-3 bottom-3 border border-[#606161] rounded-[3px] py-[5px] px-2 bg-[#121214]/90 text-[9px] tracking-[1px]">
               {cameraActive ? "CAMERA INPUT" : "PRIVATE PREVIEW"} ·{" "}
               {muted || microphoneId === "none" ? "MIC OFF" : "MIC ON"}
             </span>
           )}
         </div>
-        <div className="production-body">
-          <div className="production-device-grid">
-            <div className="form-field">
+        <div className={productionBodyCls}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 sm:gap-3.5">
+            <div className={studioCls.formField}>
               <label htmlFor="camera-device">Camera</label>
               <Select
                 items={cameraOptions}
@@ -387,7 +391,7 @@ export default function LiveProduction() {
                   if (previewReady) void preview(value, microphoneId);
                 }}
               >
-                <SelectTrigger id="camera-device">
+                <SelectTrigger id="camera-device" className={selectTriggerCls}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -399,7 +403,7 @@ export default function LiveProduction() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="form-field">
+            <div className={studioCls.formField}>
               <label htmlFor="microphone-device">Microphone</label>
               <Select
                 items={micOptions}
@@ -411,7 +415,7 @@ export default function LiveProduction() {
                   if (previewReady) void preview(cameraId, value);
                 }}
               >
-                <SelectTrigger id="microphone-device">
+                <SelectTrigger id="microphone-device" className={selectTriggerCls}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -424,7 +428,7 @@ export default function LiveProduction() {
               </Select>
             </div>
           </div>
-          <div className="production-actions">
+          <div className={actionsCls}>
             <Button
               variant="outline"
               disabled={cameraBusy || cameraActive}
@@ -458,7 +462,7 @@ export default function LiveProduction() {
               {muted ? "Unmute microphone" : "Mute microphone"}
             </Button>
           </div>
-          <div className="form-field">
+          <div className={studioCls.formField}>
             <label htmlFor="camera-title">Live program title</label>
             <Input
               id="camera-title"
@@ -471,7 +475,7 @@ export default function LiveProduction() {
               Shown in the channel status. Your camera picture stays unchanged.
             </p>
           </div>
-          <div className="production-switch">
+          <div className="flex items-center justify-between gap-[18px] py-2 [&_label]:text-xs [&_label]:leading-[1.6] [&_p]:text-[11px] [&_p]:text-[#939598] [&_p]:mt-1.5 [&_p]:leading-[1.7] [&_[data-slot=switch]]:shrink-0">
             <div>
               <label htmlFor="camera-fallback">
                 Return to shows if the camera disconnects
@@ -488,9 +492,9 @@ export default function LiveProduction() {
               disabled={cameraActive || queue.length === 0}
             />
           </div>
-          <div className="production-actions production-air-actions">
+          <div className={`${actionsCls} border-t border-[#2c2d32] mt-[22px] pt-5`}>
             <Button
-              className="go-live-button"
+              className={studioCls.goLiveBtn}
               disabled={
                 !connected ||
                 !previewReady ||
@@ -515,11 +519,11 @@ export default function LiveProduction() {
             </Button>
           </div>
           {cameraError && (
-            <p className="form-error" role="alert">
+            <p className={studioCls.formError} role="alert">
               {cameraError}
             </p>
           )}
-          <p className="production-note">
+          <p className="text-[11px] text-[#939598] leading-[1.8] mt-[18px]">
             Taking the camera on air replaces the current show. Keep this
             capture window open during live news. Changing pages inside the
             studio keeps the camera running.
@@ -528,16 +532,18 @@ export default function LiveProduction() {
       </section>
 
       <section
-        className="panel youtube-panel"
+        className={`${studioCls.panel} min-w-0`}
         aria-labelledby="youtube-heading"
       >
-        <div className="panel-heading">
+        <div className={studioCls.panelHeadingBordered}>
           <h2 id="youtube-heading">
             <TvMinimalPlay size={17} /> YouTube channel
           </h2>
           <Badge
             className={
-              youtubeStatus?.state === "live" ? "on-air-badge" : "standby-badge"
+              youtubeStatus?.state === "live"
+                ? studioCls.onAirBadge
+                : studioCls.standbyBadge
             }
           >
             {youtubeStatus?.state === "live"
@@ -549,9 +555,9 @@ export default function LiveProduction() {
                   : "OFFLINE"}
           </Badge>
         </div>
-        <div className="production-body">
-          <div className="youtube-intro">
-            <span className="youtube-emblem">
+        <div className={productionBodyCls}>
+          <div className="flex gap-3.5 pt-[22px] pb-0.5 [&_h3]:text-base sm:[&_h3]:text-[17px] [&_h3]:font-medium [&_h3]:leading-[1.4] [&_p]:text-[11px] [&_p]:text-[#939598] [&_p]:mt-2 [&_p]:leading-[1.8]">
+            <span className="flex items-center justify-center size-[46px] shrink-0 border border-[#775047] bg-[#4b2e29] text-[#e6a797] rounded-lg">
               <TvMinimalPlay size={27} />
             </span>
             <div>
@@ -563,7 +569,7 @@ export default function LiveProduction() {
             </div>
           </div>
           <form onSubmit={saveChannel}>
-            <div className="form-field">
+            <div className={studioCls.formField}>
               <label htmlFor="youtube-channel-name">Channel name</label>
               <Input
                 id="youtube-channel-name"
@@ -575,7 +581,7 @@ export default function LiveProduction() {
                 onChange={(event) => setChannelName(event.target.value)}
               />
             </div>
-            <div className="form-field">
+            <div className={studioCls.formField}>
               <label htmlFor="youtube-stream-key">YouTube stream key</label>
               <Input
                 id="youtube-stream-key"
@@ -598,7 +604,7 @@ export default function LiveProduction() {
                   : "Use the key for your chosen channel. Keep it private; enter it here, never in chat."}
               </p>
             </div>
-            <div className="production-actions">
+            <div className={actionsCls}>
               <Button
                 variant="outline"
                 type="submit"
@@ -634,9 +640,9 @@ export default function LiveProduction() {
               </Button>
             </div>
           </form>
-          <div className="youtube-output-status" aria-live="polite">
+          <div className="flex items-start gap-2.5 py-[18px] mt-[22px] border-t border-[#2c2d32] [&_strong]:text-xs [&_strong]:font-medium [&_strong]:[overflow-wrap:anywhere] [&_p]:text-[11px] [&_p]:text-[#939598] [&_p]:leading-[1.8] [&_p]:mt-1.5" aria-live="polite">
             <span
-              className={`status-dot ${youtubeStatus?.state === "live" ? "green" : ""}`}
+              className={`${statusDotCls(youtubeStatus?.state === "live")} mt-[5px]`}
             />
             <div>
               <strong>
@@ -658,16 +664,16 @@ export default function LiveProduction() {
             </div>
           </div>
           {!!settings && settings.bitrateKbps < 3000 && (
-            <p className="production-note">
+            <p className="text-[11px] text-[#939598] leading-[1.8] mt-[18px]">
               The current video target is{" "}
               {(settings.bitrateKbps / 1000).toFixed(1)} Mbps. YouTube’s 720p
               guidance starts at 3 Mbps; stop local playout and raise the
               bitrate in Settings if stream health reports low quality.
             </p>
           )}
-          <div className="production-actions">
+          <div className={actionsCls}>
             <Button
-              className={youtubeActive ? "stop-button" : "go-live-button"}
+              className={youtubeActive ? studioCls.stopBtn : studioCls.goLiveBtn}
               disabled={
                 !connected ||
                 youtubeBusy ||
@@ -695,22 +701,22 @@ export default function LiveProduction() {
               href="https://studio.youtube.com/"
               target="_blank"
               rel="noreferrer"
-              className="production-external"
+              className="inline-flex items-center gap-1.5 text-[11px] text-[#ff7b80] py-[5px] hover:underline"
             >
               YouTube Studio <ExternalLink size={13} />
             </a>
           </div>
           {(youtubeError || youtubeStatus?.error) && (
-            <p className="form-error" role="alert">
+            <p className={studioCls.formError} role="alert">
               {youtubeError || youtubeStatus?.error}
             </p>
           )}
           {youtubeNotice && (
-            <p className="production-success" role="status">
+            <p className="text-[#d4d4d8] text-[11px] leading-[1.7] mt-[15px]" role="status">
               {youtubeNotice}
             </p>
           )}
-          <p className="production-note">
+          <p className="text-[11px] text-[#939598] leading-[1.8] mt-[18px]">
             Enable live streaming in your YouTube channel first. Choose the
             stream’s visibility and title in Live Control Room, then use Go live
             there unless auto-start is enabled. One YouTube destination at a

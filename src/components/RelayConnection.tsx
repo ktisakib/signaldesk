@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { api, errorMessage, openExternalUrl } from "@/lib/api";
 import { useStudio } from "@/lib/store";
+import { studioCls } from "@/lib/studio-ui";
 import { readRelayProfile, relayStatusLabel } from "@/lib/relay";
 import { getSafePublicOrigin, isIpAddress } from "@/lib/tv";
 
@@ -233,54 +234,30 @@ export default function RelayConnection({
       ? "Protected relay"
       : draft.host;
 
+  const panelCls =
+    "min-w-0 flex flex-col gap-4 bg-[#18191c] border border-[#2c2d32] rounded-xl p-6 [&_h2]:text-[18px] [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2.5 [&_p]:text-[#939598] [&_p]:leading-[1.6]";
+  const outlineBtn = studioCls.outlineBtn;
+
   return (
-    <div className="relay-layout" style={{ maxWidth: "980px", margin: "0 auto" }}>
+    <div className="grid grid-cols-1 min-[901px]:grid-cols-2 gap-6 max-w-[980px] mx-auto">
       {draft.configured ? (
-        <article
-          className="panel relay-panel"
-          style={{
-            background: "#18191c",
-            border: "1px solid #2c2d32",
-            borderRadius: "12px",
-            padding: "24px",
-          }}
-        >
-          <div
-            className="panel-heading"
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: "16px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <article className={panelCls}>
+          <div className="flex justify-between items-center mb-4">
+            <div className="flex items-center gap-2.5">
               <div
-                style={{
-                  width: "36px",
-                  height: "36px",
-                  borderRadius: "8px",
-                  background: live ? "rgba(237, 28, 36, 0.18)" : "#222328",
-                  border: `1px solid ${live ? "#ed1c24" : "#34353c"}`,
-                  display: "grid",
-                  placeItems: "center",
-                  color: "#ed1c24",
-                }}
+                className={`size-9 rounded-lg grid place-items-center text-[#ed1c24] border ${
+                  live
+                    ? "bg-[#ed1c24]/18 border-[#ed1c24]"
+                    : "bg-[#222328] border-[#34353c]"
+                }`}
               >
                 <Radio size={20} />
               </div>
               <div>
-                <h2
-                  style={{
-                    fontSize: "17px",
-                    fontWeight: "650",
-                    color: "#ffffff",
-                    margin: 0,
-                  }}
-                >
+                <h2 className="text-[17px] font-semibold text-white m-0">
                   Channel: {draft.channelName}
                 </h2>
-                <div style={{ fontSize: "12px", color: "#939598" }}>
+                <div className="text-xs text-[#939598]">
                   {draft.accountEmail
                     ? `Signed in as ${draft.accountName || draft.accountEmail} (${draft.accountEmail})`
                     : `Server: ${maskedHost}:${draft.port} (SRT)`}
@@ -289,21 +266,11 @@ export default function RelayConnection({
             </div>
 
             <span
-              className={`pill ${live ? "live" : ""}`}
-              style={{
-                padding: "4px 12px",
-                borderRadius: "20px",
-                fontSize: "11px",
-                fontWeight: "600",
-                letterSpacing: "0.04em",
-                background: live
-                  ? "rgba(237, 28, 36, 0.16)"
-                  : "rgba(148, 163, 184, 0.1)",
-                color: live ? "#ed1c24" : "#94a3b8",
-                border: `1px solid ${
-                  live ? "rgba(237, 28, 36, 0.35)" : "rgba(148, 163, 184, 0.2)"
-                }`,
-              }}
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold tracking-[0.04em] border ${
+                live
+                  ? "bg-[#ed1c24]/16 text-[#ed1c24] border-[#ed1c24]/35"
+                  : "bg-[#94a3b8]/10 text-[#94a3b8] border-[#94a3b8]/20"
+              }`}
             >
               {relayStatusLabel(status.state)}
             </span>
@@ -311,65 +278,45 @@ export default function RelayConnection({
 
           {status.error && <p role="alert">{status.error}</p>}
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-              gap: "12px",
-              background: "#121214",
-              padding: "16px",
-              borderRadius: "8px",
-              border: "1px solid #2c2d32",
-              marginBottom: "20px",
-            }}
-          >
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3 bg-[#121214] p-4 rounded-lg border border-[#2c2d32] mb-5">
             <div>
-              <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
-                CHANNEL ID
-              </span>
-              <strong style={{ fontSize: "13px", color: "#ffffff", fontFamily: "monospace" }}>
+              <span className="text-[11px] text-[#71717a] block">CHANNEL ID</span>
+              <strong className="text-[13px] text-white font-mono">
                 {draft.channelName}
               </strong>
             </div>
             <div>
-              <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
+              <span className="text-[11px] text-[#71717a] block">
                 TRANSMISSION RELAY
               </span>
-              <strong style={{ fontSize: "13px", color: "#ffffff", fontFamily: "monospace" }}>
+              <strong className="text-[13px] text-white font-mono">
                 {maskedHost}:{draft.port}
               </strong>
             </div>
             <div>
-              <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
+              <span className="text-[11px] text-[#71717a] block">
                 CLIENT STATUS
               </span>
-              <span style={{ fontSize: "12px", color: "#d4d4d8", fontWeight: "600" }}>
+              <span className="text-xs text-[#d4d4d8] font-semibold">
                 ✓ Licensed Broadcaster
               </span>
             </div>
             <div>
-              <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
+              <span className="text-[11px] text-[#71717a] block">
                 PUBLIC PLAYBACK
               </span>
               <a
                 href={playback}
                 target="_blank"
                 rel="noreferrer"
-                style={{
-                  fontSize: "11px",
-                  color: "#ed1c24",
-                  textDecoration: "underline",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px",
-                }}
+                className="text-[11px] text-[#ed1c24] underline inline-flex items-center gap-1"
               >
                 <span>Open M3U8</span> <ExternalLink size={11} />
               </a>
             </div>
           </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
+          <div className="flex flex-wrap gap-2.5 items-center">
             <Button
               disabled={!connected || busy}
               onClick={() =>
@@ -380,21 +327,17 @@ export default function RelayConnection({
                     : "Relay output enabled. Waiting for the publishing connection.",
                 )
               }
-              style={{
-                background: active ? "#ef4444" : "#ed1c24",
-                color: "#ffffff",
-                fontWeight: "600",
-                minHeight: "40px",
-                padding: "0 20px",
-              }}
+              className={`${
+                active ? "bg-[#ef4444] hover:bg-[#dc2626]" : "bg-[#ed1c24] hover:bg-[#d4161e]"
+              } text-white font-semibold min-h-10 px-5`}
             >
               {active ? (
                 <>
-                  <WifiOff size={16} style={{ marginRight: "6px" }} /> Stop Broadcasting
+                  <WifiOff size={16} className="mr-1.5" /> Stop Broadcasting
                 </>
               ) : (
                 <>
-                  <Wifi size={16} style={{ marginRight: "6px" }} /> Go Live to Server
+                  <Wifi size={16} className="mr-1.5" /> Go Live to Server
                 </>
               )}
             </Button>
@@ -408,9 +351,9 @@ export default function RelayConnection({
                   "Relay reachable and channel registered. Start broadcasting to verify live playback.",
                 )
               }
-              style={{ minHeight: "40px", borderColor: "#34353c", color: "#e4e4e7" }}
+              className={`min-h-10 ${outlineBtn}`}
             >
-              <RefreshCw size={14} style={{ marginRight: "6px" }} /> Test Connection
+              <RefreshCw size={14} className="mr-1.5" /> Test Connection
             </Button>
 
             <Button
@@ -431,55 +374,42 @@ export default function RelayConnection({
                   }, "Disconnected relay credentials for this channel.");
                 }
               }}
-              style={{ marginLeft: "auto", color: "#939598", minHeight: "40px" }}
+              className="ml-auto text-[#939598] min-h-10"
             >
-              <LogOut size={14} style={{ marginRight: "6px" }} /> Disconnect Channel
+              <LogOut size={14} className="mr-1.5" /> Disconnect Channel
             </Button>
           </div>
 
-          <div
-            style={{
-              marginTop: "20px",
-              paddingTop: "16px",
-              borderTop: "1px solid #2c2d32",
-              display: "flex",
-              flexDirection: "column",
-              gap: "12px",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+          <div className="mt-5 pt-4 border-t border-[#2c2d32] flex flex-col gap-3">
+            <div className="flex justify-between items-center flex-wrap gap-2">
               <div>
-                <strong style={{ fontSize: "13px", color: "#ffffff" }}>
+                <strong className="text-[13px] text-white">
                   Channel Contexts on This Installation ({channels.length})
                 </strong>
-                <p style={{ fontSize: "11.5px", color: "#939598", margin: "2px 0 0" }}>
-                  Installation ID: <code style={{ color: "#d4d4d8" }}>{installation || "…"}</code> · Switch channels without signing out.
+                <p className="text-[11.5px] text-[#939598] mt-0.5">
+                  Installation ID:{" "}
+                  <code className="text-[#d4d4d8]">{installation || "…"}</code> ·
+                  Switch channels without signing out.
                 </p>
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+              <div className="flex flex-wrap gap-2 items-center">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   disabled={!connected || busy || active || broadcastActive}
                   onClick={() => void startWebLogin()}
-                  style={{ borderColor: "#34353c", color: "#e4e4e7" }}
+                  className={outlineBtn}
                 >
-                  <RefreshCw size={13} style={{ marginRight: "5px" }} /> Sync Channels from Web
+                  <RefreshCw size={13} className="mr-1.5" /> Sync Channels from Web
                 </Button>
                 <label
                   htmlFor="relay-profile-add"
-                  style={{
-                    cursor: busy || active || broadcastActive ? "not-allowed" : "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "5px",
-                    padding: "6px 10px",
-                    borderRadius: "6px",
-                    border: "1px solid #34353c",
-                    fontSize: "12px",
-                    color: "#e4e4e7",
-                  }}
+                  className={`inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded-md border border-[#34353c] text-xs text-[#e4e4e7] ${
+                    busy || active || broadcastActive
+                      ? "cursor-not-allowed opacity-50"
+                      : "cursor-pointer hover:bg-[#28292e]"
+                  }`}
                 >
                   <FileCode size={13} /> Import Profile
                   <input
@@ -487,7 +417,7 @@ export default function RelayConnection({
                     type="file"
                     accept=".json,application/json"
                     disabled={!connected || busy || active || broadcastActive}
-                    style={{ display: "none" }}
+                    className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       e.target.value = "";
@@ -501,39 +431,27 @@ export default function RelayConnection({
                     size="sm"
                     variant="ghost"
                     onClick={onOpenSwitcher}
-                    style={{ color: "#d4d4d8" }}
+                    className="text-[#d4d4d8]"
                   >
-                    <ArrowLeftRight size={13} style={{ marginRight: "5px" }} /> Manage All
+                    <ArrowLeftRight size={13} className="mr-1.5" /> Manage All
                   </Button>
                 )}
               </div>
             </div>
 
             {pendingLoginUrl && (
-              <div
-                style={{
-                  background: "#121214",
-                  border: "1px solid #34353c",
-                  borderRadius: "8px",
-                  padding: "12px 14px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "10px",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12.5px", color: "#ffffff" }}>
-                  <Loader2 size={14} className="animate-spin" style={{ color: "#ed1c24" }} />
+              <div className="bg-[#121214] border border-[#34353c] rounded-lg py-3 px-3.5 flex items-center justify-between flex-wrap gap-2.5">
+                <div className="flex items-center gap-2 text-[12.5px] text-white">
+                  <Loader2 size={14} className="animate-spin text-[#ed1c24]" />
                   <span>Waiting for channel sync in browser…</span>
                 </div>
-                <div style={{ display: "flex", gap: "8px" }}>
+                <div className="flex gap-2">
                   <Button
                     type="button"
                     size="xs"
                     variant="outline"
                     onClick={() => void openExternalUrl(pendingLoginUrl)}
-                    style={{ borderColor: "#34353c", color: "#e4e4e7" }}
+                    className={outlineBtn}
                   >
                     Open Again
                   </Button>
@@ -542,7 +460,7 @@ export default function RelayConnection({
                     size="xs"
                     variant="ghost"
                     onClick={() => void cancelWebLogin()}
-                    style={{ color: "#939598" }}
+                    className="text-[#939598]"
                   >
                     Cancel
                   </Button>
@@ -551,32 +469,34 @@ export default function RelayConnection({
             )}
 
             {channels.length > 1 && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              <div className="flex flex-wrap gap-2">
                 {channels.map((ch) => (
                   <button
                     key={ch.id}
                     type="button"
-                    disabled={!connected || busy || active || broadcastActive || ch.id === activeChannelId}
+                    disabled={
+                      !connected ||
+                      busy ||
+                      active ||
+                      broadcastActive ||
+                      ch.id === activeChannelId
+                    }
                     onClick={() =>
                       void action(async () => {
                         await switchChannel(ch.id);
                       }, `Switched to channel "${ch.name}" (${ch.id}).`)
                     }
-                    style={{
-                      padding: "6px 12px",
-                      borderRadius: "6px",
-                      fontSize: "12px",
-                      fontWeight: ch.id === activeChannelId ? 650 : 500,
-                      background: ch.id === activeChannelId ? "rgba(237, 28, 36, 0.16)" : "#121214",
-                      border: `1px solid ${ch.id === activeChannelId ? "#ed1c24" : "#2c2d32"}`,
-                      color: ch.id === activeChannelId ? "#ffffff" : "#d4d4d8",
-                      cursor:
-                        ch.id === activeChannelId || active || broadcastActive
-                          ? "default"
-                          : "pointer",
-                    }}
+                    className={`py-1.5 px-3 rounded-md text-xs border transition-colors ${
+                      ch.id === activeChannelId
+                        ? "font-semibold bg-[#ed1c24]/16 border-[#ed1c24] text-white"
+                        : "font-medium bg-[#121214] border-[#2c2d32] text-[#d4d4d8] hover:border-[#464852]"
+                    } ${
+                      ch.id === activeChannelId || active || broadcastActive
+                        ? "cursor-default"
+                        : "cursor-pointer"
+                    }`}
                   >
-                    {ch.name} <span style={{ color: "#71717a" }}>({ch.id})</span>
+                    {ch.name} <span className="text-[#71717a]">({ch.id})</span>
                   </button>
                 ))}
               </div>
@@ -584,36 +504,17 @@ export default function RelayConnection({
           </div>
         </article>
       ) : (
-        <article
-          className="panel relay-panel"
-          style={{
-            background: "#18191c",
-            border: "1px solid #2c2d32",
-            borderRadius: "12px",
-            padding: "28px",
-          }}
-        >
-          <div className="panel-heading" style={{ marginBottom: "20px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <div
-                style={{
-                  width: "38px",
-                  height: "38px",
-                  borderRadius: "8px",
-                  background: "#222328",
-                  border: "1px solid #34353c",
-                  display: "grid",
-                  placeItems: "center",
-                  color: "#ed1c24",
-                }}
-              >
+        <article className={`${panelCls} p-7`}>
+          <div className="flex items-center justify-between gap-4 mb-5">
+            <div className="flex items-center gap-2.5">
+              <div className="size-[38px] rounded-lg bg-[#222328] border border-[#34353c] grid place-items-center text-[#ed1c24]">
                 <Radio size={20} />
               </div>
               <div>
-                <h2 style={{ fontSize: "18px", fontWeight: "650", color: "#ffffff", margin: 0 }}>
+                <h2 className="text-lg font-semibold text-white m-0">
                   Connect Your Broadcaster Station
                 </h2>
-                <p style={{ fontSize: "12.5px", color: "#939598", margin: "2px 0 0" }}>
+                <p className="text-[12.5px] text-[#939598] mt-0.5">
                   Sign in through the PRESSmoS web portal to link your assigned TV channels and license.
                 </p>
               </div>
@@ -624,96 +525,55 @@ export default function RelayConnection({
                 size="sm"
                 variant="outline"
                 onClick={onOpenSwitcher}
-                style={{ borderColor: "#34353c", color: "#e4e4e7" }}
+                className={outlineBtn}
               >
-                <ArrowLeftRight size={13} style={{ marginRight: "5px" }} /> Switch Channel ({channels.length})
+                <ArrowLeftRight size={13} className="mr-1.5" /> Switch Channel ({channels.length})
               </Button>
             )}
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              gap: "6px",
-              borderBottom: "1px solid #2c2d32",
-              marginBottom: "24px",
-              flexWrap: "wrap",
-            }}
-          >
+          <div className="flex gap-1.5 border-b border-[#2c2d32] mb-6 flex-wrap">
             <button
               type="button"
               onClick={() => setConnectMethod("web")}
-              style={{
-                padding: "10px 18px",
-                fontSize: "13px",
-                fontWeight: "600",
-                background: "transparent",
-                border: "none",
-                borderBottom: `2px solid ${connectMethod === "web" ? "#ed1c24" : "transparent"}`,
-                color: connectMethod === "web" ? "#ed1c24" : "#939598",
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "8px",
-              }}
+              className={`py-2.5 px-[18px] text-[13px] font-semibold bg-transparent border-0 border-b-2 cursor-pointer inline-flex items-center gap-2 ${
+                connectMethod === "web"
+                  ? "border-[#ed1c24] text-[#ed1c24]"
+                  : "border-transparent text-[#939598]"
+              }`}
             >
               <Globe2 size={15} /> Sign in with Web App
             </button>
             <button
               type="button"
               onClick={() => setConnectMethod("file")}
-              style={{
-                padding: "10px 14px",
-                fontSize: "12px",
-                background: "transparent",
-                border: "none",
-                borderBottom: `2px solid ${connectMethod === "file" ? "#ed1c24" : "transparent"}`,
-                color: connectMethod === "file" ? "#ed1c24" : "#939598",
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
+              className={`py-2.5 px-3.5 text-xs bg-transparent border-0 border-b-2 cursor-pointer inline-flex items-center gap-1.5 ${
+                connectMethod === "file"
+                  ? "border-[#ed1c24] text-[#ed1c24]"
+                  : "border-transparent text-[#939598]"
+              }`}
             >
               <FileCode size={14} /> Import Profile File
             </button>
           </div>
 
           {connectMethod === "web" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-              <div
-                style={{
-                  background: "rgba(237, 28, 36, 0.08)",
-                  border: "1px solid rgba(237, 28, 36, 0.25)",
-                  padding: "16px 18px",
-                  borderRadius: "8px",
-                }}
-              >
-                <strong style={{ fontSize: "13px", color: "#ffffff", display: "block", marginBottom: "4px" }}>
+            <div className="flex flex-col gap-[18px]">
+              <div className="bg-[#ed1c24]/8 border border-[#ed1c24]/25 py-4 px-[18px] rounded-lg">
+                <strong className="text-[13px] text-white block mb-1">
                   Browser Sign-In Setup
                 </strong>
-                <p style={{ fontSize: "12.5px", color: "#939598", margin: 0, lineHeight: "1.5" }}>
+                <p className="text-[12.5px] text-[#939598] leading-[1.5]">
                   Click below to open the web portal in your browser. Sign in with your account email and password, choose your assigned channel, and this app will connect automatically.
                 </p>
               </div>
 
-              <div
-                style={{
-                  background: "#121214",
-                  padding: "10px 14px",
-                  borderRadius: "6px",
-                  border: "1px solid #2c2d32",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "10px",
-                }}
-              >
+              <div className="bg-[#121214] py-2.5 px-3.5 rounded-md border border-[#2c2d32] flex items-center justify-between gap-2.5">
                 <div>
-                  <span style={{ fontSize: "11px", color: "#71717a", display: "block" }}>
+                  <span className="text-[11px] text-[#71717a] block">
                     BROADCASTER INSTALLATION ID
                   </span>
-                  <code style={{ fontSize: "11.5px", color: "#ed1c24", fontFamily: "monospace" }}>
+                  <code className="text-[11.5px] text-[#ed1c24] font-mono">
                     {installation || "Detecting…"}
                   </code>
                 </div>
@@ -723,12 +583,12 @@ export default function RelayConnection({
                     size="xs"
                     variant="outline"
                     onClick={copyInstallationId}
-                    style={{ borderColor: "#34353c", color: "#e4e4e7" }}
+                    className={outlineBtn}
                   >
                     {copied ? (
-                      <Check size={12} style={{ color: "#ed1c24", marginRight: "4px" }} />
+                      <Check size={12} className="text-[#ed1c24] mr-1" />
                     ) : (
-                      <Copy size={12} style={{ marginRight: "4px" }} />
+                      <Copy size={12} className="mr-1" />
                     )}
                     {copied ? "Copied" : "Copy"}
                   </Button>
@@ -736,38 +596,28 @@ export default function RelayConnection({
               </div>
 
               {pendingLoginUrl ? (
-                <div
-                  style={{
-                    background: "#121214",
-                    border: "1px solid #34353c",
-                    borderRadius: "8px",
-                    padding: "18px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "12px",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#ffffff", fontSize: "13.5px", fontWeight: "600" }}>
-                    <Loader2 size={16} className="animate-spin" style={{ color: "#ed1c24" }} />
+                <div className="bg-[#121214] border border-[#34353c] rounded-lg p-[18px] flex flex-col gap-3">
+                  <div className="flex items-center gap-2.5 text-white text-[13.5px] font-semibold">
+                    <Loader2 size={16} className="animate-spin text-[#ed1c24]" />
                     <span>Waiting for authorization in your web browser…</span>
                   </div>
-                  <p style={{ fontSize: "12px", color: "#939598", margin: 0 }}>
+                  <p className="text-xs text-[#939598]">
                     Complete sign-in and select your channel in the browser window that just opened.
                   </p>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                  <div className="flex flex-wrap gap-2.5">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => void openExternalUrl(pendingLoginUrl)}
-                      style={{ borderColor: "#34353c", color: "#e4e4e7" }}
+                      className={outlineBtn}
                     >
-                      <ExternalLink size={14} style={{ marginRight: "6px" }} /> Open Sign-In Page Again
+                      <ExternalLink size={14} className="mr-1.5" /> Open Sign-In Page Again
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       onClick={() => void cancelWebLogin()}
-                      style={{ color: "#939598" }}
+                      className="text-[#939598]"
                     >
                       Cancel
                     </Button>
@@ -779,19 +629,12 @@ export default function RelayConnection({
                     type="button"
                     disabled={!connected || busy}
                     onClick={() => void startWebLogin()}
-                    style={{
-                      background: "#ed1c24",
-                      color: "#ffffff",
-                      fontWeight: "600",
-                      minHeight: "42px",
-                      padding: "0 24px",
-                      fontSize: "13.5px",
-                    }}
+                    className="bg-[#ed1c24] hover:bg-[#d4161e] text-white font-semibold min-h-[42px] px-6 text-[13.5px]"
                   >
                     {busy ? (
-                      <Loader2 size={16} className="animate-spin" style={{ marginRight: "6px" }} />
+                      <Loader2 size={16} className="animate-spin mr-1.5" />
                     ) : (
-                      <ExternalLink size={16} style={{ marginRight: "6px" }} />
+                      <ExternalLink size={16} className="mr-1.5" />
                     )}
                     Sign in with PRESSmoS Web App
                   </Button>
@@ -799,23 +642,15 @@ export default function RelayConnection({
               )}
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <p style={{ fontSize: "12px", color: "#939598", margin: 0, lineHeight: "1.5" }}>
-                If you downloaded a <code style={{ color: "#ed1c24" }}>.connection.json</code> profile from your account portal, choose it below to connect this computer.
+            <div className="flex flex-col gap-4">
+              <p className="text-xs text-[#939598] leading-[1.5]">
+                If you downloaded a <code className="text-[#ed1c24]">.connection.json</code> profile from your account portal, choose it below to connect this computer.
               </p>
 
-              <div
-                style={{
-                  border: "2px dashed #383940",
-                  borderRadius: "10px",
-                  padding: "32px 20px",
-                  textAlign: "center",
-                  background: "#121214",
-                }}
-              >
-                <FileCode size={32} style={{ color: "#ed1c24", margin: "0 auto 12px" }} />
-                <label htmlFor="relay-profile-upload" style={{ cursor: "pointer", display: "inline-block" }}>
-                  <span style={{ fontSize: "13px", fontWeight: "600", color: "#ed1c24", textDecoration: "underline" }}>
+              <div className="border-2 border-dashed border-[#383940] rounded-[10px] py-8 px-5 text-center bg-[#121214]">
+                <FileCode size={32} className="text-[#ed1c24] mx-auto mb-3" />
+                <label htmlFor="relay-profile-upload" className="cursor-pointer inline-block">
+                  <span className="text-[13px] font-semibold text-[#ed1c24] underline">
                     Select .connection.json file
                   </span>
                   <input
@@ -823,7 +658,7 @@ export default function RelayConnection({
                     type="file"
                     accept=".json,application/json"
                     disabled={!connected || busy || active}
-                    style={{ display: "none" }}
+                    className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       e.target.value = "";
@@ -831,7 +666,7 @@ export default function RelayConnection({
                     }}
                   />
                 </label>
-                <p style={{ fontSize: "11.5px", color: "#71717a", margin: "8px 0 0" }}>
+                <p className="text-[11.5px] text-[#71717a] mt-2">
                   Keep this file private: it contains your channel publishing key.
                 </p>
               </div>
@@ -843,23 +678,12 @@ export default function RelayConnection({
       {error && (
         <div
           role="alert"
-          style={{
-            marginTop: "16px",
-            padding: "12px 16px",
-            borderRadius: "8px",
-            background: "rgba(239, 68, 68, 0.12)",
-            border: "1px solid rgba(239, 68, 68, 0.3)",
-            color: "#fca5a5",
-            fontSize: "13px",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-          }}
+          className="col-span-full mt-4 py-3 px-4 rounded-lg bg-[#ef4444]/12 border border-[#ef4444]/30 text-[#fca5a5] text-[13px] flex items-center gap-2"
         >
           <span>{error}</span>
           <button
             onClick={() => setError("")}
-            style={{ marginLeft: "auto", background: "none", border: "none", color: "inherit", cursor: "pointer" }}
+            className="ml-auto bg-transparent border-0 text-inherit cursor-pointer"
           >
             <X size={14} />
           </button>
@@ -869,24 +693,13 @@ export default function RelayConnection({
       {notice && (
         <div
           role="status"
-          style={{
-            marginTop: "16px",
-            padding: "12px 16px",
-            borderRadius: "8px",
-            background: "rgba(237, 28, 36, 0.12)",
-            border: "1px solid rgba(237, 28, 36, 0.35)",
-            color: "#d4d4d8",
-            fontSize: "13px",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-          }}
+          className="col-span-full mt-4 py-3 px-4 rounded-lg bg-[#ed1c24]/12 border border-[#ed1c24]/35 text-[#d4d4d8] text-[13px] flex items-center gap-2"
         >
           <CheckCircle2 size={16} />
           <span>{notice}</span>
           <button
             onClick={() => setNotice("")}
-            style={{ marginLeft: "auto", background: "none", border: "none", color: "inherit", cursor: "pointer" }}
+            className="ml-auto bg-transparent border-0 text-inherit cursor-pointer"
           >
             <X size={14} />
           </button>
