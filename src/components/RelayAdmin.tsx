@@ -228,174 +228,138 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
   }
 
   // Load Channels
-    async function loadChannels() {
+  async function loadChannels() {
+    try {
+      const res = await relayRequest("/api/control/relay/api/channels");
+      if (res && Array.isArray(res.channels)) {
+        setChannels(res.channels);
+      }
+    } catch (e) {
+      console.warn("Failed loading channels:", e);
+    }
+  }
+
+  // Load Platform settings
+  async function loadPlatform() {
+    try {
+      const res = await relayRequest("/api/control/relay/api/platform");
+      if (res) setPlatform(res);
+    } catch (e) {
+      console.warn("Failed loading platform:", e);
+    }
+  }
+
+  // Load Overview (Licenses, Users, Subscriptions, Devices)
+  async function loadOverview() {
+    try {
+      const res = await fetch("/api/control/overview");
+      if (res.ok) {
+        const data = await res.json();
+        setOverview(data);
+      }
+    } catch (e) {
+      console.warn("Account overview not available:", e);
+    }
+  }
+
+  // Initial load and polling (only when authorized with admin role)
+  useEffect(() => {
+    let cancelled = false;
+
+    async function initial() {
       try {
-        const res = await relayRequest(
-          viaProxy ? "/api/control/relay/api/channels" : "/api/channels",
-          viaProxy ? "" : authTok,
-        );
-        const res = await relayRequest("/api/control/relay/api/channels");
-        if (res && Array.isArray(res.channels)) {
-          setChannels(res.channels);
+        if (session.data || accountMode) {
+          await loadOverview();
+        }
+        if (accountMode || isAdminSession) {
+          await loadChannels();
+          await loadPlatform();
         }
       } catch (e) {
-        console.warn("Failed loading channels:", e);
+        if (!cancelled) setError(String(e));
       }
     }
 
-    // Load Platform settings
-    async function loadPlatform(authTok = token, viaProxy = useControlProxy) {
-      async function loadPlatform() {
-        try {
-          const res = await relayRequest(
-            viaProxy ? "/api/control/relay/api/platform" : "/api/platform",
-            viaProxy ? "" : authTok,
-          );
-          const res = await relayRequest("/api/control/relay/api/platform");
-          if (res) setPlatform(res);
-        } catch (e) {
-          console.warn("Failed loading platform:", e);
+    void initial();
+
+    const timer = setInterval(() => {
+      if (!cancelled && (accountMode || isAdminSession)) {
+        void loadChannels();
+        if (session.data || accountMode) {
+          void loadOverview();
         }
       }
+    }, 4000);
 
-      // Load Overview (Licenses, Users, Subscriptions, Devices)
-      async function loadOverview() {
-        try {
-          const res = await fetch("/api/control/overview");
-          if (res.ok) {
-            const data = await res.json();
-            setOverview(data);
-          }
-        } catch (e) {
-          console.warn("Account overview not available:", e);
-        }
-      }
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [session.data, accountMode, isAdminSession]);
 
-      // Initial load and polling (only when authorized)
-      // Initial load and polling (only when authorized with admin role)
-      useEffect(() => {
-        let cancelled = false;
+  // Video preview HLS attachment
+  useEffect(() => {
+    if (!selectedChannel || !videoRef.current) return;
+    const player = videoRef.current;
+    if (Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(selectedChannel.path);
+      hls.attachMedia(player);
+      return () => hls.destroy();
+    }
+    player.src = selectedChannel.path;
+    return () => {
+      player.removeAttribute("src");
+      player.load();
+    };
+  }, [selectedChannel]);
 
-        async function initial() {
-          try {
-            if (session.data || accountMode) {
-              await loadOverview();
-            }
-            if (accountMode || isAdminSession) {
-              await loadChannels(token, true);
-              await loadPlatform(token, true);
-              await loadChannels();
-              await loadPlatform();
-            }
-          } catch (e) {
-            if (!cancelled) setError(String(e));
-          }
-        }
-
-        void initial();
-
-        // Verify token if saved in sessionStorage
-        if (token && !accountMode) {
-          relayRequest("/api/admin/channels", token)
-            .then(async () => {
-              if (cancelled) return;
-              setUnlocked(true);
-              await loadChannels(token, false);
-              await loadPlatform(token, false);
-            })
-            .catch(() => {
-              if (cancelled) return;
-              setUnlocked(false);
-              setToken("");
-              if (typeof window !== "undefined") {
-                sessionStorage.removeItem("signaldesk_admin_token");
-              }
-            });
-        }
-
-        const timer = setInterval(() => {
-          if (!cancelled && (unlocked || accountMode || isAdminSession)) {
-            if (!cancelled && (accountMode || isAdminSession)) {
-              void loadChannels();
-              if (session.data || accountMode) {
-                void loadOverview();
-              }
-            }
-          }, 4000);
-
-        return () => {
-          cancelled = true;
-          clearInterval(timer);
-        };
-      }, [session.data, accountMode, unlocked, isAdminSession]);
-    }, [session.data, accountMode, isAdminSession]);
-
-    // Video preview HLS attachment
-    useEffect(() => {
-      if (!selectedChannel || !videoRef.current) return;
-      const player = videoRef.current;
-      if (Hls.isSupported()) {
-        const hls = new Hls();
-        hls.loadSource(selectedChannel.path);
-        hls.attachMedia(player);
-        return () => hls.destroy();
-      }
-      player.src = selectedChannel.path;
-      return () => {
-        player.removeAttribute("src");
-        player.load();
-      };
-    }, [selectedChannel]);
-
-    // Channel Save handler
-    function saveChannel(e: SubmitEvent<HTMLFormElement>) {
-      e.preventDefault();
-      void work(async () => {
-        let targetChannelId = editingChannel ? editingChannel.id : formId;
-        if (editingChannel) {
-          await request(`/api/channels/${editingChannel.id}`, token, "PUT", {
-            await request(`/api/channels/${editingChannel.id}`, "PUT", {
-              name: formName,
-              policy: formPolicy,
-            });
-            setNotice("Channel settings saved successfully.");
+  // Channel Save handler
+  function saveChannel(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    void work(async () => {
+      let targetChannelId = editingChannel ? editingChannel.id : formId;
+      if (editingChannel) {
+        await request(`/api/channels/${editingChannel.id}`, "PUT", {
+          name: formName,
+          policy: formPolicy,
+        });
+        setNotice("Channel settings saved successfully.");
         setEditingChannel(null);
-          } else {
-            const result = await request("/api/channels", token, "POST", {
-              const result = await request("/api/channels", "POST", {
-                id: formId,
-                name: formName,
-                policy: formPolicy,
-              });
-              targetChannelId = result.id || formId;
-              setSecret(result);
+      } else {
+        const result = await request("/api/channels", "POST", {
+          id: formId,
+          name: formName,
+          policy: formPolicy,
+        });
+        targetChannelId = result.id || formId;
+        setSecret(result);
         setNotice(`Channel "${formName}" created. You can download the connection profile below.`);
         setShowCreateChannelModal(false);
-          }
+      }
       if (formOwnerId && overview) {
-            const currentOwner = overview.owners.find((o) => o.channelId === targetChannelId)?.userId || "";
-            if (formOwnerId !== currentOwner) {
-              const assignRes = await fetch("/api/control/assign", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ channelId: targetChannelId, userId: formOwnerId }),
-              });
-              if (!assignRes.ok) {
-                const err = await assignRes.json().catch(() => ({}));
-                throw new Error(err.error || "Channel saved, but owner assignment failed");
-              }
-            }
+        const currentOwner = overview.owners.find((o) => o.channelId === targetChannelId)?.userId || "";
+        if (formOwnerId !== currentOwner) {
+          const assignRes = await fetch("/api/control/assign", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ channelId: targetChannelId, userId: formOwnerId }),
+          });
+          if (!assignRes.ok) {
+            const err = await assignRes.json().catch(() => ({}));
+            throw new Error(err.error || "Channel saved, but owner assignment failed");
           }
-          setFormId("");
-          setFormName("");
-          setFormPolicy({ ...defaultPolicy });
-          setFormOwnerId("");
-        });
-    }
+        }
+      }
+      setFormId("");
+      setFormName("");
+      setFormPolicy({ ...defaultPolicy });
+      setFormOwnerId("");
+    });
+  }
 
     // Permissions calculation
     const actorRole = overview?.actor?.role || (session.data?.user as { role?: string })?.role;
-    const isAdmin = permits(actorRole, "users") || unlocked || accountMode;
     const isAdmin = permits(actorRole, "users") || accountMode;
     const isCrm = permits(actorRole, "subscriptions") || isAdmin;
 
@@ -439,245 +403,129 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
       platform.publicWebUrl || (typeof window !== "undefined" ? window.location.origin : "")
     ).replace(/\/$/, "");
 
-    if (session.isPending && !unlocked && !accountMode) {
-      if (session.isPending && !accountMode) {
-        return (
-          <div className="admin-shell flex items-center justify-center p-6">
-            <div className="w-full max-w-md bg-[#141a17] border border-[#232c26] rounded-2xl p-6 text-center text-sm text-[#a1b4a7]">
-              Checking your session…
-            </div>
+    if (session.isPending && !accountMode) {
+      return (
+        <div className="admin-shell flex items-center justify-center p-6">
+          <div className="w-full max-w-md bg-[#141a17] border border-[#232c26] rounded-2xl p-6 text-center text-sm text-[#a1b4a7]">
+            Checking your session…
           </div>
-        );
-      }
+        </div>
+      );
+    }
 
-      if (!isAuthorized) {
-        return (
-          <div className="admin-shell flex items-center justify-center p-6">
-            <div className="w-full max-w-md bg-[#141a17] border border-[#232c26] rounded-2xl overflow-hidden shadow-2xl">
-              <div className="p-6 border-b border-[#212a24] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="admin-logo-mark">
-                    <Lock className="size-4" />
-                  </div>
-                  <div>
-                    <h1 className="text-base font-semibold text-[#f0f5f1]">Administration Sign In</h1>
-                    <p className="text-xs text-[#839288]">Authentication required to access relay controls</p>
-                    <p className="text-xs text-[#839288]">Sign in with an administrator account to access relay controls</p>
-                  </div>
+    if (!isAuthorized) {
+      return (
+        <div className="admin-shell flex items-center justify-center p-6">
+          <div className="w-full max-w-md bg-[#141a17] border border-[#232c26] rounded-2xl overflow-hidden shadow-2xl">
+            <div className="p-6 border-b border-[#212a24] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="admin-logo-mark">
+                  <Lock className="size-4" />
+                </div>
+                <div>
+                  <h1 className="text-base font-semibold text-[#f0f5f1]">Administration Sign In</h1>
+                  <p className="text-xs text-[#839288]">Sign in with an administrator account to access relay controls</p>
                 </div>
               </div>
+            </div>
 
-              <div className="p-6">
-                {session.data && !isAdminSession && (
-                  <div className="admin-toast-banner error mb-4 flex-col items-start gap-2">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="size-4 shrink-0" />
-                      <span>
-                        Signed in as {session.data.user.name} ({currentActorRole || "user"}). Administrator access is required for Relay Administration.
-                        Signed in as {session.data.user.name} ({currentActorRole || "user"}). The admin role is required for Relay Administration.
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <a
-                        href="/account/"
-                        className="text-xs font-semibold underline text-[#f0f5f1]"
-                      >
-                        Open Account Portal
-                      </a>
-                      <button
-                        type="button"
-                        className="text-xs font-semibold underline text-[#fca5a5]"
-                        onClick={() => {
-                          void work(async () => {
-                            await authClient.signOut();
-                            setOverview(null);
-                          });
-                        }}
-                      >
-                        Sign out
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {error && (
-                  <div className="admin-toast-banner error mb-4">
+            <div className="p-6">
+              {session.data && !isAdminSession && (
+                <div className="admin-toast-banner error mb-4 flex-col items-start gap-2">
+                  <div className="flex items-center gap-2">
                     <AlertCircle className="size-4 shrink-0" />
-                    <span>{error}</span>
+                    <span>
+                      Signed in as {session.data.user.name} ({currentActorRole || "user"}). The admin role is required for Relay Administration.
+                    </span>
                   </div>
-                )}
-                {notice && (
-                  <div className="admin-toast-banner success mb-4">
-                    <CheckCircle2 className="size-4 shrink-0" />
-                    <span>{notice}</span>
-                  </div>
-                )}
-
-                <div className="flex border-b border-[#232c26] mb-5">
-                  <button
-                    type="button"
-                    className={`pb-2.5 px-4 text-xs font-semibold border-b-2 transition-colors ${authTab === "token"
-                        ? "border-[#b5edce] text-[#b5edce]"
-                        : "border-transparent text-[#7d9084] hover:text-[#dce7df]"
-                      }`}
-                    onClick={() => setAuthTab("token")}
-                  >
-                    Administrator Token
-                  </button>
-                  <button
-                    type="button"
-                    className={`pb-2.5 px-4 text-xs font-semibold border-b-2 transition-colors ${authTab === "account"
-                        ? "border-[#b5edce] text-[#b5edce]"
-                        : "border-transparent text-[#7d9084] hover:text-[#dce7df]"
-                      }`}
-                    onClick={() => setAuthTab("account")}
-                  >
-                    Team Account
-                  </button>
-                </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const formEl = e.currentTarget;
-                    const formData = new FormData(formEl);
-                    const email = String(formData.get("email") || "");
-                    const password = String(formData.get("password") || "");
-
-                    {
-                      authTab === "token" ? (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            void work(async () => {
-                              await relayRequest("/api/admin/channels", token);
-                              setUnlocked(true);
-                              if (typeof window !== "undefined") {
-                                sessionStorage.setItem("signaldesk_admin_token", token);
-                              }
-                              await loadChannels(token, false);
-                              await loadPlatform(token, false);
-                              setNotice("Administration unlocked.");
-                            });
-                          }}
-                          void work(async () => {
-                            const r = await authClient.signIn.email({ email, password });
-                            if (r.error) throw new Error(r.error.message);
-                            await loadOverview();
-                            setNotice("Signed in successfully.");
-                          });
-                    }
-                  }
-            >
-                  <div className="form-group">
-                    <label htmlFor="gate-email">Email Address</label>
-                    <Input
-                      id="gate-email"
-                      name="email"
-                      type="email"
-                      required
-                      autoComplete="username"
-                      placeholder="admin@example.com"
-                      className="bg-[#111713] border-[#253229]"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="gate-password">Password</label>
-                    <Input
-                      id="gate-password"
-                      name="password"
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      placeholder="••••••••••••"
-                      className="bg-[#111713] border-[#253229]"
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full bg-[#b5edce] text-[#0f1f16] font-semibold"
-                  >
-                    {!canAdmin && (
-                      <p className="text-xs text-[#fca5a5] bg-[#2d1818] border border-[#4a2222] p-2.5 rounded-lg mb-4">
-                        Open the private LAN address or HTTPS origin for token administration.
-                      </p>
-                    )}
-                    <div className="form-group">
-                      <label htmlFor="gate-token-input">Administrator Token</label>
-                      <Input
-                        id="gate-token-input"
-                        type="password"
-                        required
-                        disabled={!canAdmin}
-                        value={token}
-                        onChange={(e) => setToken(e.target.value)}
-                        placeholder="Enter administrator token..."
-                        className="bg-[#111713] border-[#253229]"
-                      />
-                    </div>
-                    <Button
-                      type="submit"
-                      disabled={busy || !canAdmin}
-                      className="w-full bg-[#b5edce] text-[#0f1f16] font-semibold"
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <a
+                      href="/account/"
+                      className="text-xs font-semibold underline text-[#f0f5f1]"
                     >
-                      Unlock Administration
-                    </Button>
-                </form>
-                ) : (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const formEl = e.currentTarget;
-                    const formData = new FormData(formEl);
-                    const email = String(formData.get("email") || "");
-                    const password = String(formData.get("password") || "");
+                      Open Account Portal
+                    </a>
+                    <button
+                      type="button"
+                      className="text-xs font-semibold underline text-[#fca5a5]"
+                      onClick={() => {
+                        void work(async () => {
+                          await authClient.signOut();
+                          setOverview(null);
+                        });
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                </div>
+              )}
+              {error && (
+                <div className="admin-toast-banner error mb-4">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+              {notice && (
+                <div className="admin-toast-banner success mb-4">
+                  <CheckCircle2 className="size-4 shrink-0" />
+                  <span>{notice}</span>
+                </div>
+              )}
 
-                    void work(async () => {
-                      const r = await authClient.signIn.email({ email, password });
-                      if (r.error) throw new Error(r.error.message);
-                      await loadOverview();
-                      setNotice("Signed in successfully.");
-                    });
-                  }}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const formEl = e.currentTarget;
+                  const formData = new FormData(formEl);
+                  const email = String(formData.get("email") || "");
+                  const password = String(formData.get("password") || "");
+
+                  void work(async () => {
+                    const r = await authClient.signIn.email({ email, password });
+                    if (r.error) throw new Error(r.error.message);
+                    await loadOverview();
+                    setNotice("Signed in successfully.");
+                  });
+                }}
+              >
+                <div className="form-group">
+                  <label htmlFor="gate-email">Email Address</label>
+                  <Input
+                    id="gate-email"
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    placeholder="admin@example.com"
+                    className="bg-[#111713] border-[#253229]"
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="gate-password">Password</label>
+                  <Input
+                    id="gate-password"
+                    name="password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    placeholder="••••••••••••"
+                    className="bg-[#111713] border-[#253229]"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full bg-[#b5edce] text-[#0f1f16] font-semibold"
                 >
-                  <div className="form-group">
-                    <label htmlFor="gate-email">Email Address</label>
-                    <Input
-                      id="gate-email"
-                      name="email"
-                      type="email"
-                      required
-                      placeholder="admin@example.com"
-                      className="bg-[#111713] border-[#253229]"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="gate-password">Password</label>
-                    <Input
-                      id="gate-password"
-                      name="password"
-                      type="password"
-                      required
-                      placeholder="••••••••••••"
-                      className="bg-[#111713] border-[#253229]"
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full bg-[#b5edce] text-[#0f1f16] font-semibold"
-                  >
-                    Sign In
-                  </Button>
-                </form>
-            )}
-                Sign In as Administrator
-              </Button>
-            </form>
+                  Sign In as Administrator
+                </Button>
+              </form>
+            </div>
           </div>
-        </div >
-      </div >
-    );
-      }
+        </div>
+      );
+    }
 
       return (
         <div className="admin-shell">
@@ -749,52 +597,35 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 )}
 
                 {/* Admin Authentication Status */}
-                {unlocked || session.data ? (
-                  {
-                    session.data ? (
-                      <div className="flex items-center gap-2 bg-[#17201b] border border-[#27352d] px-3 py-1.5 rounded-lg text-xs">
-                        <Shield className="size-3.5 text-[#b5edce]" />
-                        <span className="text-[#c6d7cb] font-medium">
-                          {session.data?.user?.name
-                            ? `${session.data.user.name} (${actorRole || "admin"})`
-                            : "Super Admin (Token)"}
-                          {session.data.user.name} ({actorRole || "admin"})
-                        </span>
-                        <button
-                          title="Lock administration"
-                          title="Sign out"
-                          className="ml-2 text-[#7f9185] hover:text-[#f87171] transition-colors"
-                          onClick={() => {
-                            if (session.data) {
-                              void authClient.signOut();
-                            }
-                            setToken("");
-                            setUnlocked(false);
-                            if (typeof window !== "undefined") {
-                              sessionStorage.removeItem("signaldesk_admin_token");
-                            }
-                            setNotice("Administration locked.");
-                            void work(async () => {
-                              await authClient.signOut();
-                              setOverview(null);
-                              setNotice("Signed out.");
-                            });
-                          }}
-                        >
-                          <LogOut className="size-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <Button
-                        size="sm"
-                        className="bg-[#b5edce] text-[#0f1f16] hover:bg-[#9fe0bc] font-semibold"
-                        onClick={() => setShowAuthModal(true)}
-                      >
-                        <Lock className="size-3.5 mr-1.5" /> Admin Access
-                        <Lock className="size-3.5 mr-1.5" /> Admin Sign In
-                      </Button>
-                    )
-                  }
+                {session.data ? (
+                  <div className="flex items-center gap-2 bg-[#17201b] border border-[#27352d] px-3 py-1.5 rounded-lg text-xs">
+                    <Shield className="size-3.5 text-[#b5edce]" />
+                    <span className="text-[#c6d7cb] font-medium">
+                      {session.data.user.name} ({actorRole || "admin"})
+                    </span>
+                    <button
+                      title="Sign out"
+                      className="ml-2 text-[#7f9185] hover:text-[#f87171] transition-colors"
+                      onClick={() => {
+                        void work(async () => {
+                          await authClient.signOut();
+                          setOverview(null);
+                          setNotice("Signed out.");
+                        });
+                      }}
+                    >
+                      <LogOut className="size-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="bg-[#b5edce] text-[#0f1f16] hover:bg-[#9fe0bc] font-semibold"
+                    onClick={() => setShowAuthModal(true)}
+                  >
+                    <Lock className="size-3.5 mr-1.5" /> Admin Sign In
+                  </Button>
+                )}
           </div>
             </header>
 
@@ -1432,7 +1263,6 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                               void work(async () => {
                                                 const sec = await request(
                                                   `/api/channels/${channel.id}/rotate`,
-                                                  token,
                                                   "POST",
                                                 );
                                                 setSecret(sec);
@@ -1453,7 +1283,6 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                             void work(async () => {
                                               await request(
                                                 `/api/channels/${channel.id}`,
-                                                token,
                                                 "PUT",
                                                 {
                                                   name: channel.name,
@@ -1489,7 +1318,6 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                               )
                                             ) {
                                               void work(async () => {
-                                                await request(`/api/channels/${channel.id}`, token, "DELETE");
                                                 await request(`/api/channels/${channel.id}`, "DELETE");
                                                 setNotice(`Channel ${channel.name} deleted.`);
                                                 setSecret(null);
@@ -1644,10 +1472,6 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                   <Button
                                     size="sm"
                                     className="mt-2 bg-[#b5edce] text-[#0d1e15] font-semibold"
-                                    onClick={() => {
-                                      setAuthTab("account");
-                                      setShowAuthModal(true);
-                                    }}
                                     onClick={() => setShowAuthModal(true)}
                                   >
                                     Sign In to Accounts
@@ -2092,7 +1916,6 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     onSubmit={(e) => {
                       e.preventDefault();
                       void work(async () => {
-                        await request("/api/platform", token, "PUT", platform);
                         await request("/api/platform", "PUT", platform);
                         setNotice("Public gateway settings saved successfully.");
                       });
@@ -2212,13 +2035,11 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
               </section>
             )}
 
-            {/* MODAL 1: AUTHENTICATION / UNLOCK ADMIN */}
             {/* MODAL 1: ADMIN SIGN IN */}
             {showAuthModal && (
               <div className="admin-dialog-overlay" onClick={() => setShowAuthModal(false)}>
                 <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
                   <div className="admin-dialog-header">
-                    <h3>Admin Authentication</h3>
                     <h3>Administrator Sign In</h3>
                     <button
                       className="text-[#7d9084] hover:text-[#edf4ee]"
@@ -2229,27 +2050,6 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   </div>
 
                   <div className="admin-dialog-body">
-                    {/* Tabs */}
-                    <div className="flex border-b border-[#232c26] mb-5">
-                      <button
-                        className={`pb-2.5 px-4 text-xs font-semibold border-b-2 transition-colors ${authTab === "token"
-                            ? "border-[#b5edce] text-[#b5edce]"
-                            : "border-transparent text-[#7d9084] hover:text-[#dce7df]"
-                          }`}
-                        onClick={() => setAuthTab("token")}
-                      >
-                        Relay Administrator Token
-                      </button>
-                      <button
-                        className={`pb-2.5 px-4 text-xs font-semibold border-b-2 transition-colors ${authTab === "account"
-                            ? "border-[#b5edce] text-[#b5edce]"
-                            : "border-transparent text-[#7d9084] hover:text-[#dce7df]"
-                          }`}
-                        onClick={() => setAuthTab("account")}
-                      >
-                        Team & Client Account
-                      </button>
-                    </div>
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -2258,183 +2058,65 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         const email = String(formData.get("email") || "");
                         const password = String(formData.get("password") || "");
 
-                        {
-                          authTab === "token" ? (
-                            <form
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                void work(async () => {
-                                  await request("/api/admin/channels", token);
-                                  setUnlocked(true);
-                                  if (typeof window !== "undefined") {
-                                    sessionStorage.setItem("signaldesk_admin_token", token);
-                                  }
-                                  setNotice("Super administration unlocked.");
-                                  setShowAuthModal(false);
-                                });
-                              }}
-                            >
-                              {!canAdmin && (
-                                <p className="text-xs text-[#fca5a5] bg-[#2d1818] border border-[#4a2222] p-2.5 rounded-lg mb-4">
-                                  Open the relay’s private LAN address or configure HTTPS for public administration.
-                                </p>
-                              )}
-                              <p className="text-xs text-[#8da194] mb-4">
-                                Enter the relay administrator token configured on your server to manage channels and stream limits.
-                              </p>
-                    void work(async () => {
-                      const r = await authClient.signIn.email({email, password});
-                              if (r.error) throw new Error(r.error.message);
-                              await loadOverview();
-                              setNotice("Signed in successfully.");
-                              setShowAuthModal(false);
-                    });
-                  }}
-                >
-                              <p className="text-xs text-[#8da194] mb-4">
-                                Sign in with an administrator account (admin role) to manage channels, licenses, and broadcaster devices.
-                              </p>
+                        void work(async () => {
+                          const r = await authClient.signIn.email({ email, password });
+                          if (r.error) throw new Error(r.error.message);
+                          await loadOverview();
+                          setNotice("Signed in successfully.");
+                          setShowAuthModal(false);
+                        });
+                      }}
+                    >
+                      <p className="text-xs text-[#8da194] mb-4">
+                        Sign in with an administrator account (admin role) to manage channels, licenses, and broadcaster devices.
+                      </p>
 
-                              <div className="form-group">
-                                <label htmlFor="token-input">Administrator Token</label>
-                                <Input
-                                  id="token-input"
-                                  type="password"
-                                  required
-                                  disabled={!canAdmin}
-                                  value={token}
-                                  onChange={(e) => setToken(e.target.value)}
-                                  placeholder="Enter RELAY_ADMIN_TOKEN..."
-                                  className="bg-[#111713] border-[#253229]"
-                                />
-                              </div>
-                              <div className="form-group">
-                                <label>Email Address</label>
-                                <Input
-                                  name="email"
-                                  type="email"
-                                  required
-                                  autoComplete="username"
-                                  placeholder="admin@example.com"
-                                  className="bg-[#111713] border-[#253229]"
-                                />
-                              </div>
+                      <div className="form-group">
+                        <label>Email Address</label>
+                        <Input
+                          name="email"
+                          type="email"
+                          required
+                          autoComplete="username"
+                          placeholder="admin@example.com"
+                          className="bg-[#111713] border-[#253229]"
+                        />
+                      </div>
 
-                              <div className="flex justify-end gap-2 mt-6">
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  onClick={() => setShowAuthModal(false)}
-                                  className="border-[#2c3a30]"
-                                >
-                                  Cancel
-                                </Button>
-                                <Button
-                                  type="submit"
-                                  disabled={busy || !canAdmin}
-                                  className="bg-[#b5edce] text-[#0f1f16] font-semibold"
-                                >
-                                  Unlock Super Admin
-                                </Button>
-                              </div>
-                            </form>
-                          ) : (
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              const formEl = e.currentTarget;
-                              const formData = new FormData(formEl);
-                              const email = String(formData.get("email") || "");
-                              const password = String(formData.get("password") || "");
-                              <div className="form-group">
-                                <label>Password</label>
-                                <Input
-                                  name="password"
-                                  type="password"
-                                  required
-                                  autoComplete="current-password"
-                                  placeholder="••••••••••••"
-                                  className="bg-[#111713] border-[#253229]"
-                                />
-                              </div>
+                      <div className="form-group">
+                        <label>Password</label>
+                        <Input
+                          name="password"
+                          type="password"
+                          required
+                          autoComplete="current-password"
+                          placeholder="••••••••••••"
+                          className="bg-[#111713] border-[#253229]"
+                        />
+                      </div>
 
-                              void work(async () => {
-                                const r = await authClient.signIn.email({ email, password });
-                                if (r.error) throw new Error(r.error.message);
-                                await loadOverview();
-                                setNotice("Signed in successfully.");
-                                setShowAuthModal(false);
-                              });
-                            }}
-                          >
-                            <p className="text-xs text-[#8da194] mb-4">
-                              Sign in with your team credentials to manage licenses, CRM subscriptions, and broadcaster devices.
-                            </p>
-
-                            <div className="form-group">
-                              <label>Email Address</label>
-                              <Input
-                                name="email"
-                                type="email"
-                                required
-                                placeholder="admin@example.com"
-                                className="bg-[#111713] border-[#253229]"
-                              />
-                            </div>
-
-                            <div className="form-group">
-                              <label>Password</label>
-                              <Input
-                                name="password"
-                                type="password"
-                                required
-                                placeholder="••••••••••••"
-                                className="bg-[#111713] border-[#253229]"
-                              />
-                            </div>
-
-                            <div className="flex justify-end gap-2 mt-6">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setShowAuthModal(false)}
-                                className="border-[#2c3a30]"
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                type="submit"
-                                disabled={busy}
-                                className="bg-[#b5edce] text-[#0f1f16] font-semibold"
-                              >
-                                Sign In
-                              </Button>
-                            </div>
-                          </form>
-                        )
-                        }
-                        <div className="flex justify-end gap-2 mt-6">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setShowAuthModal(false)}
-                            className="border-[#2c3a30]"
-                          >
-                            Cancel
-                          </Button>
-                          <Button
-                            type="submit"
-                            disabled={busy}
-                            className="bg-[#b5edce] text-[#0f1f16] font-semibold"
-                          >
-                            Sign In
-                          </Button>
-                        </div>
-                </form>
+                      <div className="flex justify-end gap-2 mt-6">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setShowAuthModal(false)}
+                          className="border-[#2c3a30]"
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          disabled={busy}
+                          className="bg-[#b5edce] text-[#0f1f16] font-semibold"
+                        >
+                          Sign In
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
               </div>
-          </div>
-        )}
+            )}
 
           {/* MODAL 2: LIVE PREVIEW PLAYER */}
           {selectedChannel && (
