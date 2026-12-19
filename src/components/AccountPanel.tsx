@@ -118,6 +118,11 @@ export default function AccountPanel() {
         d.deviceId.toLowerCase() === desktopDeviceId.toLowerCase() &&
         !d.revoked,
     );
+  const selectCls =
+    "w-full bg-background text-foreground border border-border rounded-md p-2.5";
+  const gridCls = "grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end";
+  const tableCls =
+    "overflow-auto [&_table]:w-full [&_table]:text-left [&_table]:border-collapse [&_table]:my-6 [&_th]:py-3.5 [&_th]:px-3 [&_th]:border-b [&_th]:border-border [&_th]:whitespace-nowrap [&_td]:py-3.5 [&_td]:px-3 [&_td]:border-b [&_td]:border-border [&_td]:whitespace-nowrap";
   const people = (name: string, defaultUserId = "") => (
     <label>
       {name}
@@ -125,7 +130,7 @@ export default function AccountPanel() {
         name="userId"
         required
         defaultValue={defaultUserId}
-        className="account-select"
+        className={selectCls}
       >
         <option value="">Choose an account</option>
         {data?.clients.map((p) => (
@@ -137,14 +142,14 @@ export default function AccountPanel() {
     </label>
   );
   return (
-    <main className="account-shell">
-      <header className="account-header">
+    <main className="max-w-7xl mx-auto px-4 py-6 sm:px-8 sm:py-12 text-foreground [&_section]:py-7 [&_section]:border-t [&_section]:border-border [&_section]:mt-6 [&_h1]:text-[clamp(2rem,4vw,3.5rem)] [&_h1]:tracking-[-0.05em] [&_h1]:my-3 [&_h2]:text-2xl [&_h2]:mb-2 [&_p]:text-muted-foreground [&_small]:text-muted-foreground [&_form]:grid [&_form]:gap-4 [&_form]:mt-6 [&_label]:grid [&_label]:gap-2 [&_label]:text-sm [&_a]:underline [&_a]:underline-offset-4 [&_button]:min-h-10">
+      <header className="flex flex-col items-start gap-6 mb-12 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="eyebrow">SIGNALDESK / ACCOUNTS</p>
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground">SIGNALDESK / ACCOUNTS</p>
           <h1>Channel operations</h1>
           <p>Manage your TV identity, service and team access.</p>
         </div>
-        <nav>
+        <nav className="flex items-center justify-between gap-6">
           <a href="/">Live TV</a>
           <a href="/relay/">Relay admin</a>
           {session.data && <a href="#licenses">Licenses & devices</a>}
@@ -164,7 +169,7 @@ export default function AccountPanel() {
         </nav>
       </header>
       {error && (
-        <p role="alert" className="account-error">
+        <p role="alert" className="text-red-300!">
           {error}
         </p>
       )}
@@ -172,7 +177,7 @@ export default function AccountPanel() {
       {session.isPending ? (
         <p>Checking your session…</p>
       ) : !session.data ? (
-        <section className="account-login">
+        <section className="max-w-[440px]">
           <h2>Welcome back</h2>
           <p>
             {desktopSession
@@ -219,7 +224,7 @@ export default function AccountPanel() {
         </section>
       ) : (
         <>
-          <div className="account-summary">
+          <div className="flex flex-col items-start gap-6 p-5 bg-muted rounded-lg sm:flex-row sm:items-center sm:justify-between">
             <span>{session.data.user.name}</span>
             <strong>{data?.actor.role || "user"}</strong>
             <span>{data?.channels.length ?? 0} channels available</span>
@@ -258,14 +263,14 @@ export default function AccountPanel() {
                 ) : null}
               </p>
               {ownedChannels.length === 0 ? (
-                <p className="account-error">
+                <p className="text-red-300!">
                   No channels are assigned to your account yet. Ask an
                   administrator to assign a channel before connecting the
                   desktop app.
                 </p>
               ) : (
                 <form
-                  className="account-grid"
+                  className={gridCls}
                   onSubmit={(e) =>
                     form(e, async (f) => {
                       const channelId = String(f.get("channelId"));
@@ -296,7 +301,7 @@ export default function AccountPanel() {
                     <select
                       name="channelId"
                       required
-                      className="account-select"
+                      className={selectCls}
                     >
                       {ownedChannels.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -360,7 +365,7 @@ export default function AccountPanel() {
               Manage each individual channel below. Display names appear to
               viewers while stream IDs and device credentials stay stable.
             </p>
-            <div className="account-channels">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-[repeat(auto-fit,minmax(300px,1fr))] [&>article]:border [&>article]:border-border [&>article]:p-6 [&>article]:rounded-lg">
               {data?.channels.map((c) => {
                 const ownerRecord = data.owners.find(
                   (o) => o.channelId === c.id,
@@ -376,7 +381,7 @@ export default function AccountPanel() {
                 const previewing = previewChannelId === c.id;
                 return (
                   <article key={c.id}>
-                    <div className="account-row">
+                    <div className="flex items-center justify-between gap-6">
                       <h3>{c.name}</h3>
                       <span>{c.online ? "ON AIR" : "OFFLINE"}</span>
                     </div>
@@ -506,7 +511,7 @@ export default function AccountPanel() {
               Service entitlements are managed by your administrator. No
               automatic payments are collected.
             </p>
-            <div className="account-table">
+            <div className={tableCls}>
               <table>
                 <thead>
                   <tr>
@@ -539,7 +544,7 @@ export default function AccountPanel() {
             </div>
             {crm && (
               <form
-                className="account-grid"
+                className={gridCls}
                 onSubmit={(e) =>
                   form(e, (f) =>
                     post("subscription", {
@@ -564,7 +569,7 @@ export default function AccountPanel() {
                 </label>
                 <label>
                   Status
-                  <select name="status" className="account-select">
+                  <select name="status" className={selectCls}>
                     <option>active</option>
                     <option>inactive</option>
                     <option>suspended</option>
@@ -599,7 +604,7 @@ export default function AccountPanel() {
                 Support can rename only explicitly assigned channels. Clients
                 manage their own channels.
               </p>
-              <div className="account-table">
+              <div className={tableCls}>
                 <table>
                   <thead>
                     <tr>
@@ -620,7 +625,7 @@ export default function AccountPanel() {
                 </table>
               </div>
               <form
-                className="account-grid"
+                className={gridCls}
                 onSubmit={(e) =>
                   form(e, async (f) => {
                     const r = await authClient.admin.createUser({
@@ -653,7 +658,7 @@ export default function AccountPanel() {
                 </label>
                 <label>
                   Role
-                  <select name="role" className="account-select">
+                  <select name="role" className={selectCls}>
                     {["user", "support", "crm", "admin"].map((r) => (
                       <option key={r}>{r}</option>
                     ))}
@@ -664,7 +669,7 @@ export default function AccountPanel() {
                 </Button>
               </form>
               <form
-                className="account-grid"
+                className={gridCls}
                 onSubmit={(e) =>
                   form(e, async (f) => {
                     const r = await authClient.admin.setRole({
@@ -678,7 +683,7 @@ export default function AccountPanel() {
                 {people("Account")}
                 <label>
                   New role
-                  <select name="role" className="account-select">
+                  <select name="role" className={selectCls}>
                     {["user", "support", "crm", "admin"].map((r) => (
                       <option key={r}>{r}</option>
                     ))}
@@ -690,7 +695,7 @@ export default function AccountPanel() {
               </form>
               <h3>Delegate channel support</h3>
               <form
-                className="account-grid"
+                className={gridCls}
                 onSubmit={(e) =>
                   form(e, (f) =>
                     post("support-grant", {
@@ -704,7 +709,7 @@ export default function AccountPanel() {
                 {people("Support account")}
                 <label>
                   Channel
-                  <select name="channelId" required className="account-select">
+                  <select name="channelId" required className={selectCls}>
                     {data?.channels.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -714,7 +719,7 @@ export default function AccountPanel() {
                 </label>
                 <label>
                   Access
-                  <select name="enabled" className="account-select">
+                  <select name="enabled" className={selectCls}>
                     <option value="grant">Grant support access</option>
                     <option value="revoke">Revoke support access</option>
                   </select>

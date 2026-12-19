@@ -100,6 +100,11 @@ export default function Licenses({
       .toISOString()
       .slice(0, 16);
   };
+  const selectCls =
+    "w-full bg-background text-foreground border border-border rounded-md p-2.5";
+  const gridCls = "grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end";
+  const tableCls =
+    "overflow-auto [&_table]:w-full [&_table]:text-left [&_table]:border-collapse [&_table]:my-6 [&_th]:py-3.5 [&_th]:px-3 [&_th]:border-b [&_th]:border-border [&_th]:whitespace-nowrap [&_td]:py-3.5 [&_td]:px-3 [&_td]:border-b [&_td]:border-border [&_td]:whitespace-nowrap";
   return (
     <section id="licenses">
       <h2>Licenses & broadcaster devices</h2>
@@ -108,11 +113,11 @@ export default function Licenses({
         registered broadcaster installations and channel allowance.
       </p>
       {error && (
-        <p role="alert" className="account-error">
+        <p role="alert" className="text-red-300!">
           {error}
         </p>
       )}
-      <div className="account-table">
+      <div className={tableCls}>
         <table>
           <thead>
             <tr>
@@ -154,7 +159,7 @@ export default function Licenses({
           <h3>Issue or renew an account license</h3>
           <form
             key={client}
-            className="account-grid"
+            className={gridCls}
             onSubmit={(e) =>
               submit(
                 e,
@@ -175,7 +180,7 @@ export default function Licenses({
                 required
                 value={client}
                 onChange={(e) => selectClient(e.target.value)}
-                className="account-select"
+                className={selectCls}
               >
                 <option value="">Choose an account</option>
                 {clients.map((c) => (
@@ -239,7 +244,7 @@ export default function Licenses({
               <select
                 name="status"
                 defaultValue={selected?.status || "active"}
-                className="account-select"
+                className={selectCls}
               >
                 <option value="active">Active</option>
                 <option value="revoked">Revoked</option>
@@ -307,7 +312,7 @@ export default function Licenses({
         </>
       )}
       <h3>Registered devices</h3>
-      <div className="account-table">
+      <div className={tableCls}>
         <table>
           <thead>
             <tr>
@@ -357,7 +362,7 @@ export default function Licenses({
           </p>
           {batchMessage && <p role="status">{batchMessage}</p>}
           <form
-            className="account-grid"
+            className={gridCls}
             onSubmit={(e) => {
               const submitter = (
                 e.nativeEvent as { submitter?: HTMLElement | null }
@@ -399,7 +404,7 @@ export default function Licenses({
             <label>
               Channel
               <select
-                className="account-select"
+                className={selectCls}
                 name="channelId"
                 required={channels.length > 0}
               >

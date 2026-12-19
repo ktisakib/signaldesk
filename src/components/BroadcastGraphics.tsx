@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { api, errorMessage } from "@/lib/api";
 import { useStudio } from "@/lib/store";
+import { studioCls } from "@/lib/studio-ui";
 interface Graphics {
   enabled: boolean;
   lowerThirdEnabled: boolean;
@@ -142,12 +143,13 @@ export default function BroadcastGraphics() {
   }
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const disabled = !connected || !loaded || busy;
+  const graphicsCardCls = `${studioCls.panel} p-[18px] md:p-6 flex flex-col gap-3 min-w-0 [&_h2]:text-[17px] [&_p]:text-[#939598] [&_p]:text-xs [&_p]:leading-[1.6] [&_label]:text-xs [&_label]:flex [&_label]:gap-2 [&_label]:items-center`;
   return (
-    <form onSubmit={submit} className="graphics-workspace">
-      <section className="panel graphics-monitor">
-        <div className="panel-heading">
-          <div className="section-title">
-            <h2>
+    <form onSubmit={submit} className="grid gap-6">
+      <section className={studioCls.panel}>
+        <div className={`${studioCls.panelHeading} flex-wrap md:flex-nowrap gap-3`}>
+          <div className={studioCls.sectionTitle}>
+            <h2 className="gap-2.5">
               <Layers size={18} /> Program graphics
             </h2>
             <span>
@@ -157,13 +159,13 @@ export default function BroadcastGraphics() {
                 : "Ready for your next broadcast"}
             </span>
           </div>
-          <span className="pill">1280 × 720</span>
+          <span className={studioCls.pill}>1280 × 720</span>
         </div>
         <div
-          className="graphics-preview"
+          className="relative aspect-video w-full max-h-[540px] bg-gradient-to-br from-[#193343] to-[#071015] overflow-hidden [&_img]:absolute [&_img]:inset-0 [&_img]:w-full [&_img]:h-full [&_img]:object-contain"
           aria-label="Applied broadcast graphics preview"
         >
-          <div className="graphics-preview-slate">
+          <div className="absolute inset-0 grid place-content-center text-[#7295a1] text-[9px] tracking-[1px] md:text-xs md:tracking-[3px] bg-[linear-gradient(#ffffff0a_1px,transparent_1px),linear-gradient(90deg,#ffffff0a_1px,transparent_1px)] bg-[length:40px_40px]">
             PROGRAM / GRAPHICS PREVIEW
           </div>
           {preview && (
@@ -173,7 +175,7 @@ export default function BroadcastGraphics() {
             />
           )}
         </div>
-        <div className="graphics-toolbar">
+        <div className="flex gap-3 items-center flex-wrap p-4 md:py-5 md:px-6 [&>span]:text-xs [&>span]:text-[#939598]">
           <Button
             type="submit"
             disabled={
@@ -218,26 +220,26 @@ export default function BroadcastGraphics() {
           </Button>
           <span>{dirty ? "Unapplied changes" : "Saved on this computer"}</span>
         </div>
-        <p className="graphics-hint">
+        <p className="text-xs text-[#939598] px-6 pb-[18px]">
           Edits stay in the form until applied. The preview shows applied
           graphics; they are burned into all stream outputs. Closing the
           dashboard leaves graphics running.
         </p>
         {error && (
-          <p role="alert" className="form-error graphics-feedback">
+          <p role="alert" className={`${studioCls.formError} px-6 pb-[18px]`}>
             {error}
           </p>
         )}
         {notice && (
-          <p role="status" className="graphics-feedback">
+          <p role="status" className="px-6 pb-[18px] text-xs text-[#d4d4d8]">
             {notice}
           </p>
         )}
       </section>
-      <div className="graphics-controls">
-        <section className="panel graphics-control">
-          <div className="graphics-section-heading">
-            <h2>Lower third</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section className={graphicsCardCls}>
+          <div className="flex justify-between items-center gap-4">
+            <h2 className="flex items-center gap-2.5">Lower third</h2>
             <Switch
               aria-label="Include lower third"
               checked={draft.lowerThirdEnabled}
@@ -265,9 +267,9 @@ export default function BroadcastGraphics() {
             onChange={(e) => change("lowerSubtitle", e.target.value)}
           />
         </section>
-        <section className="panel graphics-control">
-          <div className="graphics-section-heading">
-            <h2>News ticker & banner</h2>
+        <section className={graphicsCardCls}>
+          <div className="flex justify-between items-center gap-4">
+            <h2 className="flex items-center gap-2.5">News ticker & banner</h2>
             <Switch
               aria-label="Include news ticker"
               checked={draft.tickerEnabled}
@@ -290,7 +292,7 @@ export default function BroadcastGraphics() {
           <label htmlFor="ticker-text">Scrolling text</label>
           <textarea
             id="ticker-text"
-            className="graphics-textarea"
+            className="w-full resize-y bg-transparent border border-[#2c2d32] rounded-lg p-2.5 font-[inherit] text-[13px] leading-[1.6] focus-visible:outline-2 focus-visible:outline-[#ed1c24] focus-visible:outline-offset-2"
             rows={4}
             maxLength={2000}
             value={draft.tickerText}
@@ -312,9 +314,9 @@ export default function BroadcastGraphics() {
             onChange={(e) => change("tickerSpeed", Number(e.target.value))}
           />
         </section>
-        <section className="panel graphics-control">
-          <div className="graphics-section-heading">
-            <h2>
+        <section className={graphicsCardCls}>
+          <div className="flex justify-between items-center gap-4">
+            <h2 className="flex items-center gap-2.5">
               <ImagePlus size={18} /> Channel logo
             </h2>
             <Switch
@@ -338,8 +340,12 @@ export default function BroadcastGraphics() {
             onChange={(e) => void logo(e.target.files?.[0])}
           />
           {draft.logoDataUrl && (
-            <div className="graphics-logo-preview">
-              <img src={draft.logoDataUrl} alt="Selected channel logo" />
+            <div className="flex items-center gap-[18px] flex-wrap">
+              <img
+                src={draft.logoDataUrl}
+                alt="Selected channel logo"
+                className="w-[120px] h-[90px] object-contain bg-[repeating-conic-gradient(#26352d_0%_25%,#34483d_0%_50%)] bg-[length:16px_16px] bg-center rounded-md"
+              />
               <Button
                 type="button"
                 variant="outline"
@@ -384,7 +390,7 @@ export default function BroadcastGraphics() {
             onChange={(e) => change("logoWidth", Number(e.target.value))}
           />
         </section>
-        <section className="panel graphics-control">
+        <section className={graphicsCardCls}>
           <h2>On-air accent</h2>
           <label htmlFor="graphics-accent">Banner and nameplate color</label>
           <Input

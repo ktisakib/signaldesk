@@ -26,6 +26,7 @@ import {
 import { api, errorMessage } from "@/lib/api";
 import { cameraMimeType, cameraSocketUrl, publishCamera } from "@/lib/camera";
 import { useStudio } from "@/lib/store";
+import { statusDotCls, studioCls } from "@/lib/studio-ui";
 
 interface YouTubeConfig {
   channelName: string;

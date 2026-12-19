@@ -110,6 +110,52 @@ const defaultPolicy: Policy = {
   ingestMbps: 10,
 };
 
+const cls = {
+  shell: "min-h-screen bg-[#0d1210] text-[#e8ede9] font-sans",
+  container: "max-w-[1440px] mx-auto p-4 md:px-8 md:pt-6 md:pb-16",
+  topbar:
+    "flex flex-col items-start md:flex-row md:items-center justify-between gap-4 px-6 py-[18px] bg-[#131916] border border-[#222b25] rounded-xl mb-6",
+  brand: "flex items-center gap-3.5",
+  logoMark:
+    "size-[38px] rounded-[9px] bg-gradient-to-br from-[#1b2f24] to-[#122119] border border-[#2f4e3b] grid place-items-center text-[#b5edce] shadow-[0_0_16px_rgba(181,237,206,0.12)]",
+  titleGroup:
+    "[&_h1]:text-[18px] [&_h1]:font-semibold [&_h1]:tracking-[-0.02em] [&_h1]:text-[#f0f5f1] [&_h1]:flex [&_h1]:items-center [&_h1]:gap-2 [&_p]:text-xs [&_p]:text-[#839288] [&_p]:mt-0.5",
+  toastErr:
+    "px-[18px] py-3 rounded-lg text-[13px] flex bg-[#ef4444]/12 border border-[#ef4444]/30 text-[#fca5a5]",
+  toastOk:
+    "px-[18px] py-3 rounded-lg text-[13px] flex items-center gap-2.5 bg-[#22c55e]/12 border border-[#22c55e]/30 text-[#86efac]",
+  metricsGrid: "grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4 mb-7",
+  metricCard:
+    "bg-[#141a17] border border-[#222b25] rounded-xl px-5 py-[18px] flex flex-col gap-2.5 transition-colors hover:border-[#2e3c33]",
+  metricHeader:
+    "flex items-center justify-between text-xs font-medium text-[#8d9d92] tracking-[0.02em]",
+  metricIconWrap:
+    "size-[30px] rounded-lg bg-[#1b241f] border border-[#26322b] grid place-items-center text-[#b5edce]",
+  metricValue:
+    "text-[26px] font-bold tracking-[-0.03em] text-[#f2f7f3] leading-[1.1]",
+  metricSub: "text-xs text-[#738379]",
+  tableCard: "bg-[#131916] border border-[#222b25] rounded-xl overflow-hidden",
+  tableToolbar:
+    "flex items-center justify-between gap-4 px-5 py-4 border-b border-[#222b25] bg-[#161c19]",
+  tableWrap: "overflow-x-auto",
+  table:
+    "w-full border-collapse text-left text-[13px] [&_th]:bg-[#161d19] [&_th]:text-[#8b9d91] [&_th]:font-semibold [&_th]:text-[11px] [&_th]:uppercase [&_th]:tracking-[0.05em] [&_th]:px-4 [&_th]:py-3 [&_th]:border-b [&_th]:border-[#222b25] [&_th]:whitespace-nowrap [&_td]:px-4 [&_td]:py-3.5 [&_td]:border-b [&_td]:border-[#1b221e] [&_td]:text-[#dbe4de] [&_td]:align-middle [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-white/[0.02] [&_tbody_tr:last-child_td]:border-b-0",
+  monoChip:
+    "font-mono text-xs bg-[#19201c] border border-[#28332c] px-2 py-[3px] rounded-[5px] text-[#a5e0be] inline-flex items-center gap-1.5",
+  dialogOverlay:
+    "fixed inset-0 bg-black/75 backdrop-blur-[4px] z-[60] grid place-items-center p-4 md:p-6 overflow-y-auto",
+  dialogContentBase:
+    "bg-[#141a17] border border-[#27332b] rounded-[14px] w-full shadow-[0_24px_48px_rgba(0,0,0,0.65)] overflow-hidden my-auto",
+  dialogHeader:
+    "px-6 py-[18px] border-b border-[#222b25] flex items-center justify-between [&_h3]:text-base [&_h3]:font-semibold [&_h3]:text-[#eff5f0]",
+  dialogBodyBase: "max-h-[80vh] overflow-y-auto",
+  dialogFooter:
+    "px-6 py-4 bg-[#111613] border-t border-[#222b25] flex justify-end gap-2.5",
+  formGroup:
+    "flex flex-col gap-1.5 mb-4 [&_label]:text-xs [&_label]:font-medium [&_label]:text-[#a5b5aa] [&_input]:bg-[#0e1310] [&_input]:border [&_input]:border-[#253129] [&_input]:rounded-lg [&_input]:text-[#eff5f0] [&_input]:text-[13px] [&_input]:px-3 [&_input]:py-2.5 [&_input]:outline-none [&_input:focus]:border-[#b5edce] [&_select]:bg-[#0e1310] [&_select]:border [&_select]:border-[#253129] [&_select]:rounded-lg [&_select]:text-[#eff5f0] [&_select]:text-[13px] [&_select]:px-3 [&_select]:py-2.5 [&_select]:outline-none [&_select:focus]:border-[#b5edce]",
+  formHint: "text-[11px] text-[#78887d]",
+};
+
 const initialPlatform: Platform = {
   publicHost: "",
   srtPort: 8890,
@@ -358,7 +404,38 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     });
   }
 
-    // Permissions calculation
+    const badgeCls = (kind: "live" | "offline" | "disabled") =>
+    `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-[0.04em] uppercase border ${
+      kind === "live"
+        ? "bg-[#22c55e]/12 text-[#4ade80] border-[#22c55e]/28"
+        : kind === "offline"
+          ? "bg-[#94a3b8]/10 text-[#94a3b8] border-[#94a3b8]/20"
+          : "bg-[#ef4444]/10 text-[#f87171] border-[#ef4444]/20"
+    }`;
+  const navItemCls = (active: boolean) =>
+    `inline-flex items-center gap-2 px-[18px] py-3 text-[13px] bg-transparent border-0 border-b-2 cursor-pointer transition-all whitespace-nowrap ${
+      active
+        ? "text-[#b5edce] border-[#b5edce] font-semibold"
+        : "text-[#8c9b91] border-transparent font-medium hover:text-[#dbe7de] hover:bg-white/[0.02]"
+    }`;
+  const navPillCls = (active: boolean) =>
+    `text-[11px] px-[7px] py-px rounded-[10px] border ${
+      active
+        ? "bg-[#1e3b2b] text-[#b5edce] border-[#2e563d]"
+        : "bg-[#1c2520] text-[#9eb1a4] border-[#2b3930]"
+    }`;
+  const dotNode = (colorClass: string, ping: boolean) => (
+    <span className="relative flex size-[7px]">
+      {ping && (
+        <span
+          className={`animate-ping absolute inset-0 rounded-full ${colorClass} opacity-70`}
+        />
+      )}
+      <span className={`relative inline-flex rounded-full size-[7px] ${colorClass}`} />
+    </span>
+  );
+
+  // Permissions calculation
     const actorRole = overview?.actor?.role || (session.data?.user as { role?: string })?.role;
     const isAdmin = permits(actorRole, "users") || accountMode;
     const isCrm = permits(actorRole, "subscriptions") || isAdmin;
@@ -405,7 +482,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
     if (session.isPending && !accountMode) {
       return (
-        <div className="admin-shell flex items-center justify-center p-6">
+        <div className={`${cls.shell} flex items-center justify-center p-6`}>
           <div className="w-full max-w-md bg-[#141a17] border border-[#232c26] rounded-2xl p-6 text-center text-sm text-[#a1b4a7]">
             Checking your session…
           </div>
@@ -415,11 +492,11 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
     if (!isAuthorized) {
       return (
-        <div className="admin-shell flex items-center justify-center p-6">
+        <div className={`${cls.shell} flex items-center justify-center p-6`}>
           <div className="w-full max-w-md bg-[#141a17] border border-[#232c26] rounded-2xl overflow-hidden shadow-2xl">
             <div className="p-6 border-b border-[#212a24] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="admin-logo-mark">
+                <div className={cls.logoMark}>
                   <Lock className="size-4" />
                 </div>
                 <div>
@@ -431,7 +508,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
             <div className="p-6">
               {session.data && !isAdminSession && (
-                <div className="admin-toast-banner error mb-4 flex-col items-start gap-2">
+                <div className={`${cls.toastErr} flex-col items-start gap-2 mb-4`}>
                   <div className="flex items-center gap-2">
                     <AlertCircle className="size-4 shrink-0" />
                     <span>
@@ -461,13 +538,13 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 </div>
               )}
               {error && (
-                <div className="admin-toast-banner error mb-4">
+                <div className={`${cls.toastErr} items-center gap-2.5 mb-4`}>
                   <AlertCircle className="size-4 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
               {notice && (
-                <div className="admin-toast-banner success mb-4">
+                <div className={`${cls.toastOk} mb-4`}>
                   <CheckCircle2 className="size-4 shrink-0" />
                   <span>{notice}</span>
                 </div>
@@ -489,7 +566,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   });
                 }}
               >
-                <div className="form-group">
+                <div className={cls.formGroup}>
                   <label htmlFor="gate-email">Email Address</label>
                   <Input
                     id="gate-email"
@@ -501,7 +578,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     className="bg-[#111713] border-[#253229]"
                   />
                 </div>
-                <div className="form-group">
+                <div className={cls.formGroup}>
                   <label htmlFor="gate-password">Password</label>
                   <Input
                     id="gate-password"
@@ -528,15 +605,15 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
     }
 
       return (
-        <div className="admin-shell">
-          <div className="admin-container">
+        <div className={cls.shell}>
+          <div className={cls.container}>
             {/* Top Header / Bar */}
-            <header className="admin-topbar">
-              <div className="admin-brand">
-                <div className="admin-logo-mark">
+            <header className={cls.topbar}>
+              <div className={cls.brand}>
+                <div className={cls.logoMark}>
                   <Radio className="size-5" />
                 </div>
-                <div className="admin-title-group">
+                <div className={cls.titleGroup}>
                   <h1>
                     <span>SignalDesk</span>
                     <span className="text-[#516358]">/</span>
@@ -558,9 +635,11 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 )}
                 {/* Live Status indicator */}
                 <div
-                  className={`pulse-badge ${liveCount > 0 ? "live" : channels.length > 0 ? "offline" : "disabled"}`}
+                  className={badgeCls(
+                    liveCount > 0 ? "live" : channels.length > 0 ? "offline" : "disabled",
+                  )}
                 >
-                  <span className={`pulse-dot ${liveCount > 0 ? "bg-[#22c55e]" : "bg-[#94a3b8]"}`} />
+                  {dotNode(liveCount > 0 ? "bg-[#22c55e]" : "bg-[#94a3b8]", liveCount > 0)}
                   <span>
                     {liveCount} on air / {channels.length} channels
                   </span>
@@ -631,7 +710,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
             {/* Global Notifications */}
             {error && (
-              <div className="admin-toast-banner error">
+              <div className={`${cls.toastErr} items-center gap-2.5 mb-5`}>
                 <AlertCircle className="size-4 shrink-0" />
                 <span>{error}</span>
                 <button className="ml-auto text-current opacity-70 hover:opacity-100" onClick={() => setError("")}>
@@ -640,7 +719,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
               </div>
             )}
             {notice && (
-              <div className="admin-toast-banner success">
+              <div className={`${cls.toastOk} mb-5`}>
                 <CheckCircle2 className="size-4 shrink-0" />
                 <span>{notice}</span>
                 <button className="ml-auto text-current opacity-70 hover:opacity-100" onClick={() => setNotice("")}>
@@ -650,9 +729,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
             )}
 
             {/* Navigation Tabs */}
-            <nav className="admin-nav" aria-label="Admin Navigation">
+            <nav className="flex items-center gap-1.5 border-b border-[#222b25] mb-7 overflow-x-auto [scrollbar-width:none]" aria-label="Admin Navigation">
               <button
-                className={`admin-nav-item ${activeTab === "overview" ? "active" : ""}`}
+                className={navItemCls(activeTab === "overview")}
                 onClick={() => setActiveTab("overview")}
               >
                 <Activity className="size-4" />
@@ -660,47 +739,53 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
               </button>
 
               <button
-                className={`admin-nav-item ${activeTab === "channels" ? "active" : ""}`}
+                className={navItemCls(activeTab === "channels")}
                 onClick={() => setActiveTab("channels")}
               >
                 <Tv className="size-4" />
                 <span>Channels & Playout</span>
-                <span className="admin-nav-pill">{channels.length}</span>
+                <span className={navPillCls(activeTab === "channels")}>{channels.length}</span>
               </button>
 
               <button
-                className={`admin-nav-item ${activeTab === "licensing" ? "active" : ""}`}
+                className={navItemCls(activeTab === "licensing")}
                 onClick={() => setActiveTab("licensing")}
               >
                 <Key className="size-4" />
                 <span>Licensing & Devices</span>
-                {overview && <span className="admin-nav-pill">{allLicenses.length}</span>}
+                {overview && (
+                  <span className={navPillCls(activeTab === "licensing")}>{allLicenses.length}</span>
+                )}
               </button>
 
               {(isCrm || (overview?.subscriptions && overview.subscriptions.length > 0)) && (
                 <button
-                  className={`admin-nav-item ${activeTab === "subscriptions" ? "active" : ""}`}
+                  className={navItemCls(activeTab === "subscriptions")}
                   onClick={() => setActiveTab("subscriptions")}
                 >
                   <CreditCard className="size-4" />
                   <span>Subscriptions</span>
-                  <span className="admin-nav-pill">{overview?.subscriptions?.length || 0}</span>
+                  <span className={navPillCls(activeTab === "subscriptions")}>
+                    {overview?.subscriptions?.length || 0}
+                  </span>
                 </button>
               )}
 
               {isAdmin && overview && (
                 <button
-                  className={`admin-nav-item ${activeTab === "users" ? "active" : ""}`}
+                  className={navItemCls(activeTab === "users")}
                   onClick={() => setActiveTab("users")}
                 >
                   <Users className="size-4" />
                   <span>People & Team</span>
-                  <span className="admin-nav-pill">{overview?.clients?.length || 0}</span>
+                  <span className={navPillCls(activeTab === "users")}>
+                    {overview?.clients?.length || 0}
+                  </span>
                 </button>
               )}
 
               <button
-                className={`admin-nav-item ${activeTab === "network" ? "active" : ""}`}
+                className={navItemCls(activeTab === "network")}
                 onClick={() => setActiveTab("network")}
               >
                 <Server className="size-4" />
@@ -712,74 +797,74 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
             {activeTab === "overview" && (
               <section aria-label="Dashboard Overview">
                 {/* KPI Cards */}
-                <div className="metrics-grid">
-                  <div className="metric-card">
-                    <div className="metric-header">
+                <div className={cls.metricsGrid}>
+                  <div className={cls.metricCard}>
+                    <div className={cls.metricHeader}>
                       <span>TOTAL CHANNELS</span>
-                      <div className="metric-icon-wrap">
+                      <div className={cls.metricIconWrap}>
                         <Tv className="size-4" />
                       </div>
                     </div>
-                    <div className="metric-value">{channels.length}</div>
-                    <div className="metric-sub flex items-center gap-2">
+                    <div className={cls.metricValue}>{channels.length}</div>
+                    <div className={`${cls.metricSub} flex items-center gap-2`}>
                       <span className="text-[#4ade80] font-semibold">{liveCount} On Air</span>
                       <span>·</span>
                       <span>{channels.length - liveCount} Offline</span>
                     </div>
                   </div>
 
-                  <div className="metric-card">
-                    <div className="metric-header">
+                  <div className={cls.metricCard}>
+                    <div className={cls.metricHeader}>
                       <span>CONCURRENT VIEWERS</span>
-                      <div className="metric-icon-wrap">
+                      <div className={cls.metricIconWrap}>
                         <Users className="size-4" />
                       </div>
                     </div>
-                    <div className="metric-value">{totalReaders}</div>
-                    <div className="metric-sub">Active HLS streaming sessions</div>
+                    <div className={cls.metricValue}>{totalReaders}</div>
+                    <div className={cls.metricSub}>Active HLS streaming sessions</div>
                   </div>
 
-                  <div className="metric-card">
-                    <div className="metric-header">
+                  <div className={cls.metricCard}>
+                    <div className={cls.metricHeader}>
                       <span>ACTIVE LICENSES</span>
-                      <div className="metric-icon-wrap">
+                      <div className={cls.metricIconWrap}>
                         <Key className="size-4" />
                       </div>
                     </div>
-                    <div className="metric-value">
+                    <div className={cls.metricValue}>
                       {overview ? activeLicensesCount : "—"}
                     </div>
-                    <div className="metric-sub">
+                    <div className={cls.metricSub}>
                       {overview ? `${allLicenses.length} total client licenses` : "Sign in to inspect CRM licenses"}
                     </div>
                   </div>
 
-                  <div className="metric-card">
-                    <div className="metric-header">
+                  <div className={cls.metricCard}>
+                    <div className={cls.metricHeader}>
                       <span>REGISTERED DEVICES</span>
-                      <div className="metric-icon-wrap">
+                      <div className={cls.metricIconWrap}>
                         <Laptop className="size-4" />
                       </div>
                     </div>
-                    <div className="metric-value">
+                    <div className={cls.metricValue}>
                       {overview ? totalDevicesCount : "—"}
                     </div>
-                    <div className="metric-sub">
+                    <div className={cls.metricSub}>
                       {overview ? "Licensed broadcaster computers" : "Hardware installations"}
                     </div>
                   </div>
 
-                  <div className="metric-card">
-                    <div className="metric-header">
+                  <div className={cls.metricCard}>
+                    <div className={cls.metricHeader}>
                       <span>PUBLIC GATEWAY</span>
-                      <div className="metric-icon-wrap">
+                      <div className={cls.metricIconWrap}>
                         <HardDrive className="size-4" />
                       </div>
                     </div>
                     <div className="text-sm font-mono text-[#dbe8df] truncate" title={platform.publicHost}>
                       {platform.publicHost || "Not configured"}
                     </div>
-                    <div className="metric-sub flex items-center gap-1.5 font-mono">
+                    <div className={`${cls.metricSub} flex items-center gap-1.5 font-mono`}>
                       <span>UDP {platform.srtPort}</span>
                       <span>·</span>
                       <span className="text-[#86efac]">Ready</span>
@@ -788,8 +873,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 </div>
 
                 {/* Live Streams Monitor Table */}
-                <div className="admin-table-card">
-                  <div className="admin-table-toolbar">
+                <div className={cls.tableCard}>
+                  <div className={cls.tableToolbar}>
                     <div className="flex items-center gap-2.5">
                       <Activity className="size-4 text-[#b5edce]" />
                       <h2 className="text-sm font-semibold text-[#f0f5f2]">Live Channels Monitor</h2>
@@ -809,8 +894,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
                   </div>
 
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
+                  <div className={cls.tableWrap}>
+                    <table className={cls.table}>
                       <thead>
                         <tr>
                           <th>Channel</th>
@@ -859,21 +944,22 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                               </td>
                               <td>
                                 <span
-                                  className={`pulse-badge ${!channel.policy.enabled
+                                  className={badgeCls(
+                                    !channel.policy.enabled
                                       ? "disabled"
                                       : channel.online
                                         ? "live"
-                                        : "offline"
-                                    }`}
+                                        : "offline",
+                                  )}
                                 >
-                                  <span
-                                    className={`pulse-dot ${!channel.policy.enabled
-                                        ? "bg-[#ef4444]"
-                                        : channel.online
-                                          ? "bg-[#22c55e]"
-                                          : "bg-[#94a3b8]"
-                                      }`}
-                                  />
+                                  {dotNode(
+                                    !channel.policy.enabled
+                                      ? "bg-[#ef4444]"
+                                      : channel.online
+                                        ? "bg-[#22c55e]"
+                                        : "bg-[#94a3b8]",
+                                    channel.policy.enabled && channel.online,
+                                  )}
                                   {!channel.policy.enabled
                                     ? "DISABLED"
                                     : channel.online
@@ -889,7 +975,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                               </td>
                               <td>
                                 <div className="flex items-center gap-1.5">
-                                  <span className="mono-chip" title={channel.path}>
+                                  <span className={cls.monoChip} title={channel.path}>
                                     {channel.path}
                                   </span>
                                   <button
@@ -1025,8 +1111,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
             {/* TAB 2: CHANNELS & PLAYOUT */}
             {activeTab === "channels" && (
               <section aria-label="Channel Management">
-                <div className="admin-table-card">
-                  <div className="admin-table-toolbar flex-wrap">
+                <div className={cls.tableCard}>
+                  <div className={`${cls.tableToolbar} flex-wrap`}>
                     <div className="flex items-center gap-3 flex-1 min-w-[260px]">
                       <div className="relative flex-1 max-w-sm">
                         <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#6e8074]" />
@@ -1091,8 +1177,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
                   </div>
 
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
+                  <div className={cls.tableWrap}>
+                    <table className={cls.table}>
                       <thead>
                         <tr>
                           <th>Channel</th>
@@ -1142,21 +1228,22 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                 </td>
                                 <td>
                                   <span
-                                    className={`pulse-badge ${!channel.policy.enabled
+                                    className={badgeCls(
+                                      !channel.policy.enabled
                                         ? "disabled"
                                         : channel.online
                                           ? "live"
-                                          : "offline"
-                                      }`}
+                                          : "offline",
+                                    )}
                                   >
-                                    <span
-                                      className={`pulse-dot ${!channel.policy.enabled
-                                          ? "bg-[#ef4444]"
-                                          : channel.online
-                                            ? "bg-[#22c55e]"
-                                            : "bg-[#94a3b8]"
-                                        }`}
-                                    />
+                                    {dotNode(
+                                      !channel.policy.enabled
+                                        ? "bg-[#ef4444]"
+                                        : channel.online
+                                          ? "bg-[#22c55e]"
+                                          : "bg-[#94a3b8]",
+                                      channel.policy.enabled && channel.online,
+                                    )}
                                     {!channel.policy.enabled
                                       ? "DISABLED"
                                       : channel.online
@@ -1172,7 +1259,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                 </td>
                                 <td>
                                   <div className="flex items-center gap-1.5">
-                                    <span className="mono-chip" title={directUrl}>
+                                    <span className={cls.monoChip} title={directUrl}>
                                       {channel.path}
                                     </span>
                                     <button
@@ -1346,50 +1433,50 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
             {activeTab === "licensing" && (
               <section aria-label="Licensing & Devices">
                 {/* Top summary row */}
-                <div className="metrics-grid">
-                  <div className="metric-card">
-                    <div className="metric-header">
+                <div className={cls.metricsGrid}>
+                  <div className={cls.metricCard}>
+                    <div className={cls.metricHeader}>
                       <span>TOTAL CLIENT LICENSES</span>
-                      <div className="metric-icon-wrap">
+                      <div className={cls.metricIconWrap}>
                         <Key className="size-4" />
                       </div>
                     </div>
-                    <div className="metric-value">{allLicenses.length}</div>
-                    <div className="metric-sub flex items-center gap-2">
+                    <div className={cls.metricValue}>{allLicenses.length}</div>
+                    <div className={`${cls.metricSub} flex items-center gap-2`}>
                       <span className="text-[#4ade80] font-semibold">{activeLicensesCount} Active</span>
                       <span>·</span>
                       <span>{allLicenses.length - activeLicensesCount} Inactive/Expired</span>
                     </div>
                   </div>
 
-                  <div className="metric-card">
-                    <div className="metric-header">
+                  <div className={cls.metricCard}>
+                    <div className={cls.metricHeader}>
                       <span>ENROLLED DEVICES</span>
-                      <div className="metric-icon-wrap">
+                      <div className={cls.metricIconWrap}>
                         <Laptop className="size-4" />
                       </div>
                     </div>
-                    <div className="metric-value">{totalDevicesCount}</div>
-                    <div className="metric-sub">Registered broadcaster hardware slots</div>
+                    <div className={cls.metricValue}>{totalDevicesCount}</div>
+                    <div className={cls.metricSub}>Registered broadcaster hardware slots</div>
                   </div>
 
-                  <div className="metric-card">
-                    <div className="metric-header">
+                  <div className={cls.metricCard}>
+                    <div className={cls.metricHeader}>
                       <span>CHANNEL ALLOCATION</span>
-                      <div className="metric-icon-wrap">
+                      <div className={cls.metricIconWrap}>
                         <Layers className="size-4" />
                       </div>
                     </div>
-                    <div className="metric-value">
+                    <div className={cls.metricValue}>
                       {allLicenses.reduce((acc, l) => acc + (l.channelLimit || 1), 0)}
                     </div>
-                    <div className="metric-sub">Combined channel entitlement limit</div>
+                    <div className={cls.metricSub}>Combined channel entitlement limit</div>
                   </div>
                 </div>
 
                 {/* Client Licenses Table Card */}
-                <div className="admin-table-card">
-                  <div className="admin-table-toolbar flex-wrap">
+                <div className={cls.tableCard}>
+                  <div className={`${cls.tableToolbar} flex-wrap`}>
                     <div className="flex items-center gap-3 flex-1 min-w-[260px]">
                       <div className="relative flex-1 max-w-sm">
                         <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#6e8074]" />
@@ -1444,8 +1531,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
                   </div>
 
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
+                  <div className={cls.tableWrap}>
+                    <table className={cls.table}>
                       <thead>
                         <tr>
                           <th>Client / Account</th>
@@ -1497,7 +1584,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                 </td>
                                 <td>
                                   <div className="flex items-center gap-1.5 font-mono text-xs">
-                                    <span className="mono-chip">{lic.keyPrefix}…</span>
+                                    <span className={cls.monoChip}>{lic.keyPrefix}…</span>
                                     <button
                                       title="Copy key prefix"
                                       className="text-[#7c9083] hover:text-[#b5edce] p-1"
@@ -1513,12 +1600,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                 </td>
                                 <td>
                                   <span
-                                    className={`pulse-badge ${lic.status !== "active"
-                                        ? "disabled"
-                                        : isExpired
-                                          ? "disabled"
-                                          : "live"
-                                      }`}
+                                    className={badgeCls(
+                                      lic.status !== "active" || isExpired ? "disabled" : "live",
+                                    )}
                                   >
                                     {isExpired ? "EXPIRED" : lic.status.toUpperCase()}
                                   </span>
@@ -1615,8 +1699,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 </div>
 
                 {/* Broadcaster Devices Table */}
-                <div className="admin-table-card mt-6">
-                  <div className="admin-table-toolbar">
+                <div className={`${cls.tableCard} mt-6`}>
+                  <div className={cls.tableToolbar}>
                     <div className="flex items-center gap-2.5">
                       <Laptop className="size-4 text-[#b5edce]" />
                       <h3 className="text-sm font-semibold text-[#f0f5f2]">Registered Broadcaster Devices</h3>
@@ -1626,8 +1710,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
                   </div>
 
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
+                  <div className={cls.tableWrap}>
+                    <table className={cls.table}>
                       <thead>
                         <tr>
                           <th>Device Label</th>
@@ -1658,7 +1742,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                 </td>
                                 <td>
                                   <div className="flex items-center gap-1.5 font-mono text-xs">
-                                    <span className="mono-chip">{device.deviceId}</span>
+                                    <span className={cls.monoChip}>{device.deviceId}</span>
                                     <button
                                       title="Copy device ID"
                                       className="text-[#7c9083] hover:text-[#b5edce] p-1"
@@ -1676,7 +1760,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                   <div className="text-xs text-[#dbe6de]">{client?.name || device.userId}</div>
                                 </td>
                                 <td>
-                                  <span className={`pulse-badge ${device.revoked ? "offline" : "live"}`}>
+                                  <span className={badgeCls(device.revoked ? "offline" : "live")}>
                                     {device.revoked ? "RELEASED" : "REGISTERED"}
                                   </span>
                                 </td>
@@ -1732,16 +1816,16 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
             {/* TAB 4: SUBSCRIPTIONS & CRM */}
             {activeTab === "subscriptions" && overview && (
               <section aria-label="Subscriptions & CRM">
-                <div className="admin-table-card">
-                  <div className="admin-table-toolbar">
+                <div className={cls.tableCard}>
+                  <div className={cls.tableToolbar}>
                     <div className="flex items-center gap-2.5">
                       <CreditCard className="size-4 text-[#b5edce]" />
                       <h3 className="text-sm font-semibold text-[#f0f5f2]">Customer Subscriptions & Entitlements</h3>
                     </div>
                   </div>
 
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
+                  <div className={cls.tableWrap}>
+                    <table className={cls.table}>
                       <thead>
                         <tr>
                           <th>Client / Account</th>
@@ -1774,7 +1858,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                   </span>
                                 </td>
                                 <td>
-                                  <span className={`pulse-badge ${sub.status === "active" ? "live" : "disabled"}`}>
+                                  <span className={badgeCls(sub.status === "active" ? "live" : "disabled")}>
                                     {sub.status.toUpperCase()}
                                   </span>
                                 </td>
@@ -1812,8 +1896,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
             {/* TAB 5: PEOPLE & TEAM ACCESS */}
             {activeTab === "users" && overview && (
               <section aria-label="People & Team">
-                <div className="admin-table-card">
-                  <div className="admin-table-toolbar">
+                <div className={cls.tableCard}>
+                  <div className={cls.tableToolbar}>
                     <div className="flex items-center gap-2.5">
                       <Users className="size-4 text-[#b5edce]" />
                       <h3 className="text-sm font-semibold text-[#f0f5f2]">Platform Users & Permissions</h3>
@@ -1829,8 +1913,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     )}
                   </div>
 
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
+                  <div className={cls.tableWrap}>
+                    <table className={cls.table}>
                       <thead>
                         <tr>
                           <th>User Name</th>
@@ -1921,7 +2005,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       });
                     }}
                   >
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label htmlFor="pub-host">Public Publishing Hostname (or IP)</label>
                       <Input
                         id="pub-host"
@@ -1930,15 +2014,15 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         onChange={(e) => setPlatform({ ...platform, publicHost: e.target.value })}
                         className="bg-[#111713] border-[#253229]"
                       />
-                      <span className="form-hint">Used in broadcaster connection profiles for SRT stream publishing. Use a DNS hostname to keep your origin IP hidden.</span>
+                      <span className={cls.formHint}>Used in broadcaster connection profiles for SRT stream publishing. Use a DNS hostname to keep your origin IP hidden.</span>
                       {isIpAddress(platform.publicHost) && (
-                        <span className="form-hint text-[#fca5a5]">
+                        <span className="text-[11px] text-[#fca5a5]">
                           Warning: Entering a raw IP embeds it inside broadcaster connection profiles. Use a DNS hostname (e.g. ingest.example.com) instead.
                         </span>
                       )}
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label htmlFor="srt-port">Public SRT UDP Port</label>
                       <Input
                         id="srt-port"
@@ -1950,10 +2034,10 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         onChange={(e) => setPlatform({ ...platform, srtPort: Number(e.target.value) })}
                         className="bg-[#111713] border-[#253229]"
                       />
-                      <span className="form-hint">UDP port must be forwarded on your external firewall / cloud security group.</span>
+                      <span className={cls.formHint}>UDP port must be forwarded on your external firewall / cloud security group.</span>
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label htmlFor="pub-web">Public Website Origin URL</label>
                       <Input
                         id="pub-web"
@@ -1963,10 +2047,10 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         onChange={(e) => setPlatform({ ...platform, publicWebUrl: e.target.value })}
                         className="bg-[#111713] border-[#253229]"
                       />
-                      <span className="form-hint">Base URL used to construct viewer IPTV and HLS stream playback links.</span>
+                      <span className={cls.formHint}>Base URL used to construct viewer IPTV and HLS stream playback links.</span>
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label htmlFor="admin-dom">Administration Domain</label>
                       <Input
                         id="admin-dom"
@@ -1983,7 +2067,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         }
                         className="bg-[#111713] border-[#253229]"
                       />
-                      <span className="form-hint">Points to this relay console. Automatically provisions HTTPS certificates.</span>
+                      <span className={cls.formHint}>Points to this relay console. Automatically provisions HTTPS certificates.</span>
                     </div>
 
                     <div className="pt-2">
@@ -2037,9 +2121,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
             {/* MODAL 1: ADMIN SIGN IN */}
             {showAuthModal && (
-              <div className="admin-dialog-overlay" onClick={() => setShowAuthModal(false)}>
-                <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
-                  <div className="admin-dialog-header">
+              <div className={cls.dialogOverlay} onClick={() => setShowAuthModal(false)}>
+                <div className={`${cls.dialogContentBase} max-w-[560px]`} onClick={(e) => e.stopPropagation()}>
+                  <div className={cls.dialogHeader}>
                     <h3>Administrator Sign In</h3>
                     <button
                       className="text-[#7d9084] hover:text-[#edf4ee]"
@@ -2049,7 +2133,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </button>
                   </div>
 
-                  <div className="admin-dialog-body">
+                  <div className={`${cls.dialogBodyBase} p-6`}>
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -2071,7 +2155,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         Sign in with an administrator account (admin role) to manage channels, licenses, and broadcaster devices.
                       </p>
 
-                      <div className="form-group">
+                      <div className={cls.formGroup}>
                         <label>Email Address</label>
                         <Input
                           name="email"
@@ -2083,7 +2167,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         />
                       </div>
 
-                      <div className="form-group">
+                      <div className={cls.formGroup}>
                         <label>Password</label>
                         <Input
                           name="password"
@@ -2120,9 +2204,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
           {/* MODAL 2: LIVE PREVIEW PLAYER */}
           {selectedChannel && (
-            <div className="admin-dialog-overlay" onClick={() => setSelectedChannel(null)}>
-              <div className="admin-dialog-content max-w-2xl" onClick={(e) => e.stopPropagation()}>
-                <div className="admin-dialog-header">
+            <div className={cls.dialogOverlay} onClick={() => setSelectedChannel(null)}>
+              <div className={`${cls.dialogContentBase} max-w-2xl`} onClick={(e) => e.stopPropagation()}>
+                <div className={cls.dialogHeader}>
                   <div className="flex items-center gap-2">
                     <Play className="size-4 text-[#4ade80]" />
                     <h3>Live Preview: {selectedChannel.name}</h3>
@@ -2135,7 +2219,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   </button>
                 </div>
 
-                <div className="admin-dialog-body p-0">
+                <div className={`${cls.dialogBodyBase} p-0`}>
                   <div className="relative bg-black aspect-video flex items-center justify-center">
                     <video
                       ref={videoRef}
@@ -2148,7 +2232,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
                   <div className="p-4 bg-[#111613] border-t border-[#232c26] flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2 font-mono text-[#a0b4a7]">
-                      <span className="mono-chip">{selectedChannel.path}</span>
+                      <span className={cls.monoChip}>{selectedChannel.path}</span>
                       <button
                         className="text-[#7d9084] hover:text-[#b5edce] p-1"
                         onClick={() => {
@@ -2175,14 +2259,14 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
           {/* MODAL 3: CREATE / EDIT CHANNEL */}
           {(showCreateChannelModal || editingChannel) && (
             <div
-              className="admin-dialog-overlay"
+              className={cls.dialogOverlay}
               onClick={() => {
                 setShowCreateChannelModal(false);
                 setEditingChannel(null);
               }}
             >
-              <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
-                <div className="admin-dialog-header">
+              <div className={`${cls.dialogContentBase} max-w-[560px]`} onClick={(e) => e.stopPropagation()}>
+                <div className={cls.dialogHeader}>
                   <h3>{editingChannel ? `Edit Channel: ${editingChannel.name}` : "Create New Channel"}</h3>
                   <button
                     className="text-[#7d9084] hover:text-[#edf4ee]"
@@ -2196,9 +2280,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 </div>
 
                 <form onSubmit={saveChannel}>
-                  <div className="admin-dialog-body">
+                  <div className={`${cls.dialogBodyBase} p-6`}>
                     {!editingChannel && (
-                      <div className="form-group">
+                      <div className={cls.formGroup}>
                         <label htmlFor="ch-id">Channel ID (slug)</label>
                         <Input
                           id="ch-id"
@@ -2209,11 +2293,11 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                           onChange={(e) => setFormId(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
                           className="bg-[#111713] border-[#253229]"
                         />
-                        <span className="form-hint">Unique lowercase alphanumeric identifier (used in URL and SRT stream name).</span>
+                        <span className={cls.formHint}>Unique lowercase alphanumeric identifier (used in URL and SRT stream name).</span>
                       </div>
                     )}
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label htmlFor="ch-name">Channel Display Name</label>
                       <Input
                         id="ch-name"
@@ -2226,7 +2310,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label htmlFor="ch-domain">Custom Domain (Optional)</label>
                       <Input
                         id="ch-domain"
@@ -2237,13 +2321,13 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         }
                         className="bg-[#111713] border-[#253229]"
                       />
-                      <span className="form-hint">
+                      <span className={cls.formHint}>
                         Point domain DNS to {platform.publicHost || "your relay host"}. Stream URL will be https://your-domain/live/index.m3u8.
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
-                      <div className="form-group">
+                      <div className={cls.formGroup}>
                         <label htmlFor="ch-readers">Max Simultaneous Viewers</label>
                         <Input
                           id="ch-readers"
@@ -2259,7 +2343,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         />
                       </div>
 
-                      <div className="form-group">
+                      <div className={cls.formGroup}>
                         <label htmlFor="ch-ingest">Max Ingest Bitrate (Mbps)</label>
                         <Input
                           id="ch-ingest"
@@ -2276,7 +2360,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       </div>
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label htmlFor="ch-egress">Aggregate Egress Limit (Mbps)</label>
                       <Input
                         id="ch-egress"
@@ -2293,7 +2377,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
 
                     {overview && overview.clients.length > 0 && (
-                      <div className="form-group">
+                      <div className={cls.formGroup}>
                         <label htmlFor="ch-owner">Assigned Owner Account (Optional)</label>
                         <select
                           id="ch-owner"
@@ -2308,7 +2392,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                             </option>
                           ))}
                         </select>
-                        <span className="form-hint">
+                        <span className={cls.formHint}>
                           Assigning an owner checks their license channel limit and enables licensed publishing.
                         </span>
                       </div>
@@ -2328,7 +2412,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
                   </div>
 
-                  <div className="admin-dialog-footer">
+                  <div className={cls.dialogFooter}>
                     <Button
                       type="button"
                       variant="outline"
@@ -2351,9 +2435,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
           {/* MODAL 4: PUBLISHING KEY / PROFILE DOWNLOAD */}
           {secret && (
-            <div className="admin-dialog-overlay" onClick={() => setSecret(null)}>
-              <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
-                <div className="admin-dialog-header">
+            <div className={cls.dialogOverlay} onClick={() => setSecret(null)}>
+              <div className={`${cls.dialogContentBase} max-w-[560px]`} onClick={(e) => e.stopPropagation()}>
+                <div className={cls.dialogHeader}>
                   <div className="flex items-center gap-2">
                     <Key className="size-4 text-[#b5edce]" />
                     <h3>Broadcaster Connection Credentials</h3>
@@ -2363,12 +2447,12 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   </button>
                 </div>
 
-                <div className="admin-dialog-body space-y-4">
+                <div className={`${cls.dialogBodyBase} p-6 space-y-4`}>
                   <p className="text-xs text-[#a0b4a7] leading-relaxed">
                     Download this private connection profile for the broadcaster. The SRT stream key is displayed once after creation or key rotation.
                   </p>
 
-                  <div className="form-group">
+                  <div className={cls.formGroup}>
                     <label>SRT Publishing Passphrase / Key</label>
                     <div className="flex items-center gap-2">
                       <Input
@@ -2416,9 +2500,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
           {/* MODAL 5: ISSUE OR RENEW LICENSE */}
           {showIssueLicenseModal && overview && (
-            <div className="admin-dialog-overlay" onClick={() => setShowIssueLicenseModal(false)}>
-              <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
-                <div className="admin-dialog-header">
+            <div className={cls.dialogOverlay} onClick={() => setShowIssueLicenseModal(false)}>
+              <div className={`${cls.dialogContentBase} max-w-[560px]`} onClick={(e) => e.stopPropagation()}>
+                <div className={cls.dialogHeader}>
                   <h3>Issue / Renew Client License</h3>
                   <button
                     className="text-[#7d9084] hover:text-[#edf4ee]"
@@ -2464,8 +2548,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         });
                       }}
                     >
-                      <div className="admin-dialog-body space-y-4">
-                        <div className="form-group">
+                      <div className={`${cls.dialogBodyBase} p-6 space-y-4`}>
+                        <div className={cls.formGroup}>
                           <label>Client Account</label>
                           <select
                             required
@@ -2487,7 +2571,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                           </select>
                         </div>
 
-                        <div className="form-group">
+                        <div className={cls.formGroup}>
                           <label>Expiration Date & Time</label>
                           <Input
                             required
@@ -2523,7 +2607,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
-                          <div className="form-group">
+                          <div className={cls.formGroup}>
                             <label>Max Broadcaster Devices</label>
                             <Input
                               required
@@ -2537,7 +2621,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                             />
                           </div>
 
-                          <div className="form-group">
+                          <div className={cls.formGroup}>
                             <label>Channel Allowance</label>
                             <Input
                               required
@@ -2552,7 +2636,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                           </div>
                         </div>
 
-                        <div className="form-group">
+                        <div className={cls.formGroup}>
                           <label>Status</label>
                           <select
                             name="status"
@@ -2565,7 +2649,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         </div>
                       </div>
 
-                      <div className="admin-dialog-footer">
+                      <div className={cls.dialogFooter}>
                         <Button
                           type="button"
                           variant="outline"
@@ -2587,9 +2671,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
           {/* MODAL 6: ISSUED LICENSE KEY DISPLAY */}
           {issuedLicenseKey && (
-            <div className="admin-dialog-overlay" onClick={() => setIssuedLicenseKey(null)}>
-              <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
-                <div className="admin-dialog-header">
+            <div className={cls.dialogOverlay} onClick={() => setIssuedLicenseKey(null)}>
+              <div className={`${cls.dialogContentBase} max-w-[560px]`} onClick={(e) => e.stopPropagation()}>
+                <div className={cls.dialogHeader}>
                   <div className="flex items-center gap-2">
                     <Key className="size-4 text-[#b5edce]" />
                     <h3>Private License Key Generated</h3>
@@ -2599,12 +2683,12 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   </button>
                 </div>
 
-                <div className="admin-dialog-body space-y-4">
+                <div className={`${cls.dialogBodyBase} p-6 space-y-4`}>
                   <p className="text-xs text-[#a0b4a7] leading-relaxed">
                     This private license key is shown once. Download it or send it securely to the broadcaster.
                   </p>
 
-                  <div className="form-group">
+                  <div className={cls.formGroup}>
                     <label>License Key for {issuedLicenseKey.email}</label>
                     <div className="flex items-center gap-2">
                       <Input
@@ -2660,9 +2744,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
           {/* MODAL 7: ACTIVATE BROADCASTER DEVICE */}
           {showActivateDeviceModal && (
-            <div className="admin-dialog-overlay" onClick={() => setShowActivateDeviceModal(false)}>
-              <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
-                <div className="admin-dialog-header">
+            <div className={cls.dialogOverlay} onClick={() => setShowActivateDeviceModal(false)}>
+              <div className={`${cls.dialogContentBase} max-w-[560px]`} onClick={(e) => e.stopPropagation()}>
+                <div className={cls.dialogHeader}>
                   <div className="flex items-center gap-2">
                     <Laptop className="size-4 text-[#b5edce]" />
                     <h3>Activate Broadcaster Device</h3>
@@ -2699,8 +2783,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     });
                   }}
                 >
-                  <div className="admin-dialog-body space-y-4">
-                    <div className="form-group">
+                  <div className={`${cls.dialogBodyBase} p-6 space-y-4`}>
+                    <div className={cls.formGroup}>
                       <label>License Key</label>
                       <Input
                         name="key"
@@ -2711,7 +2795,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Installation ID (UUID from desktop app)</label>
                       <Input
                         name="deviceId"
@@ -2721,7 +2805,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Device Name / Label</label>
                       <Input
                         name="label"
@@ -2732,7 +2816,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Target Channel</label>
                       <select
                         name="channelId"
@@ -2748,7 +2832,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
                   </div>
 
-                  <div className="admin-dialog-footer">
+                  <div className={cls.dialogFooter}>
                     <Button
                       type="button"
                       variant="outline"
@@ -2768,9 +2852,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
           {/* MODAL 8: CREATE USER ACCOUNT */}
           {showCreateUserModal && (
-            <div className="admin-dialog-overlay" onClick={() => setShowCreateUserModal(false)}>
-              <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
-                <div className="admin-dialog-header">
+            <div className={cls.dialogOverlay} onClick={() => setShowCreateUserModal(false)}>
+              <div className={`${cls.dialogContentBase} max-w-[560px]`} onClick={(e) => e.stopPropagation()}>
+                <div className={cls.dialogHeader}>
                   <h3>Add User Account</h3>
                   <button className="text-[#7d9084] hover:text-[#edf4ee]" onClick={() => setShowCreateUserModal(false)}>
                     <X className="size-4" />
@@ -2796,18 +2880,18 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     });
                   }}
                 >
-                  <div className="admin-dialog-body space-y-4">
-                    <div className="form-group">
+                  <div className={`${cls.dialogBodyBase} p-6 space-y-4`}>
+                    <div className={cls.formGroup}>
                       <label>Name</label>
                       <Input name="name" required placeholder="Full Name" className="bg-[#111713] border-[#253229]" />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Email Address</label>
                       <Input name="email" type="email" required placeholder="user@example.com" className="bg-[#111713] border-[#253229]" />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Initial Password</label>
                       <Input
                         name="password"
@@ -2819,7 +2903,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Role</label>
                       <select
                         name="role"
@@ -2834,7 +2918,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
                   </div>
 
-                  <div className="admin-dialog-footer">
+                  <div className={cls.dialogFooter}>
                     <Button
                       type="button"
                       variant="outline"
@@ -2854,9 +2938,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
 
           {/* MODAL 9: EDIT SUBSCRIPTION */}
           {showEditSubscriptionModal && (
-            <div className="admin-dialog-overlay" onClick={() => setShowEditSubscriptionModal(null)}>
-              <div className="admin-dialog-content" onClick={(e) => e.stopPropagation()}>
-                <div className="admin-dialog-header">
+            <div className={cls.dialogOverlay} onClick={() => setShowEditSubscriptionModal(null)}>
+              <div className={`${cls.dialogContentBase} max-w-[560px]`} onClick={(e) => e.stopPropagation()}>
+                <div className={cls.dialogHeader}>
                   <h3>Edit Subscription Plan</h3>
                   <button className="text-[#7d9084] hover:text-[#edf4ee]" onClick={() => setShowEditSubscriptionModal(null)}>
                     <X className="size-4" />
@@ -2890,8 +2974,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     });
                   }}
                 >
-                  <div className="admin-dialog-body space-y-4">
-                    <div className="form-group">
+                  <div className={`${cls.dialogBodyBase} p-6 space-y-4`}>
+                    <div className={cls.formGroup}>
                       <label>Plan Name</label>
                       <Input
                         name="plan"
@@ -2901,7 +2985,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Status</label>
                       <select
                         name="status"
@@ -2914,7 +2998,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       </select>
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Channel Allowance</label>
                       <Input
                         name="channelLimit"
@@ -2927,7 +3011,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                       />
                     </div>
 
-                    <div className="form-group">
+                    <div className={cls.formGroup}>
                       <label>Expires On</label>
                       <Input
                         name="expiresAt"
@@ -2942,7 +3026,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     </div>
                   </div>
 
-                  <div className="admin-dialog-footer">
+                  <div className={cls.dialogFooter}>
                     <Button
                       type="button"
                       variant="outline"

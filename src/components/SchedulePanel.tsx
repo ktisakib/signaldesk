@@ -6,6 +6,7 @@ import { api, errorMessage } from "@/lib/api";
 import { duration, queueOffsets } from "@/lib/format";
 import { localDateTime, scheduledInstant } from "@/lib/rundown";
 import { useStudio } from "@/lib/store";
+import { studioCls } from "@/lib/studio-ui";
 interface Schedule {
   startAt: string;
   status: string;
@@ -123,11 +124,11 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
     }
   }
   return (
-    <section className="schedule-workspace">
-      <article className="panel schedule-editor">
-        <div className="panel-heading">
-          <div className="section-title">
-            <h2>
+    <section className="grid gap-6">
+      <article className={studioCls.panel}>
+        <div className={`${studioCls.panelHeading} flex-wrap sm:flex-nowrap gap-3.5`}>
+          <div className={studioCls.sectionTitle}>
+            <h2 className="gap-2.5">
               <CalendarClock size={19} /> Schedule your lineup
             </h2>
             <span>
@@ -135,16 +136,16 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
               {Intl.DateTimeFormat().resolvedOptions().timeZone}
             </span>
           </div>
-          <span className="pill">
+          <span className={studioCls.pill}>
             {schedule
               ? (states[schedule.status] ?? schedule.status)
               : "No scheduled start"}
           </span>
         </div>
-        <div className="schedule-body">
+        <div className="p-[18px] sm:p-6 grid gap-[18px] [&_p]:text-[#939598] [&_p]:leading-[1.6]">
           {schedule && !editing ? (
             <>
-              <p className="schedule-date">
+              <p className="!text-[19px] sm:!text-[23px] tracking-[-0.5px] !text-white">
                 {new Date(schedule.startAt).toLocaleString(undefined, {
                   dateStyle: "full",
                   timeStyle: "short",
@@ -155,7 +156,7 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
                   ? "The saved running order will start at this time. Queue edits update this lineup."
                   : "This start is no longer pending. Choose a new time to schedule the queue again."}
               </p>
-              <div className="relay-buttons">
+              <div className="flex gap-3 flex-wrap">
                 <Button
                   disabled={busy || !connected || !loaded}
                   onClick={() => {
@@ -183,7 +184,7 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
               </div>
             </>
           ) : (
-            <form onSubmit={(e) => void save(e)} className="schedule-form">
+            <form onSubmit={(e) => void save(e)} className="grid gap-3 max-w-[480px]">
               <label htmlFor="scheduled-start">Start date and local time</label>
               <Input
                 id="scheduled-start"
@@ -194,7 +195,7 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
                 onChange={(e) => setDraft(e.target.value)}
                 onInput={(e) => setDraft(e.currentTarget.value)}
               />
-              <div className="relay-buttons">
+              <div className="flex gap-3 flex-wrap">
                 <Button
                   type="submit"
                   disabled={
@@ -225,12 +226,12 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
             </form>
           )}
           {!queue.length && (
-            <p className="form-error">
+            <p className={studioCls.formError}>
               Add programs to the playout queue before scheduling.
             </p>
           )}
           {active && (
-            <p className="schedule-warning">
+            <p className="border-l-[3px] border-[#d2ae65] pl-3.5">
               A program is running. Stop it before the scheduled time; the
               scheduler never interrupts an active broadcast.
             </p>
@@ -241,17 +242,17 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
             cache before scheduling.
           </p>
           {error && (
-            <p role="alert" className="form-error">
+            <p role="alert" className={studioCls.formError}>
               {error}
             </p>
           )}
           {notice && <p role="status">{notice}</p>}
         </div>
       </article>
-      <article className="panel">
-        <div className="panel-heading">
-          <div className="section-title">
-            <h2>
+      <article className={studioCls.panel}>
+        <div className={`${studioCls.panelHeading} flex-wrap sm:flex-nowrap gap-3.5`}>
+          <div className={studioCls.sectionTitle}>
+            <h2 className="gap-2.5">
               <Clock3 size={18} />{" "}
               {active && !schedule ? "Live rundown" : "Scheduled rundown"}
             </h2>
@@ -263,14 +264,16 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
             Edit running order
           </Button>
         </div>
-        <div className="schedule-preview">
+        <div className="px-6 pb-4">
           {queue.length ? (
             queue.map((item, i) => (
               <div
-                className={`schedule-program ${active && !schedule && i === liveIndex ? "program-playing" : ""}`}
+                className={`grid grid-cols-[minmax(0,1fr)_60px] sm:grid-cols-[190px_minmax(0,1fr)_80px] gap-4 items-center py-[18px] border-t border-[#2c2d32] text-xs [&>span:first-child]:col-span-full sm:[&>span:first-child]:col-auto ${
+                  active && !schedule && i === liveIndex ? studioCls.programPlaying : ""
+                }`}
                 key={`${item.id}-${i}`}
               >
-                <span className="mono">
+                <span className={`${studioCls.mono} text-[11px] text-[#939598]`}>
                   {Number.isFinite(start)
                     ? new Date(start + offsets[i] * 1000).toLocaleString(
                         undefined,
@@ -284,17 +287,19 @@ export default function SchedulePanel({ onQueue }: { onQueue: () => void }) {
                       )
                     : `+${duration(offsets[i])}`}
                 </span>
-                <strong>
+                <strong className="min-w-0 truncate">
                   {active && !schedule && i === liveIndex && (
-                    <span className="on-air-label">ON AIR </span>
+                    <span className={studioCls.onAirLabel}>ON AIR </span>
                   )}
                   {item.title}
                 </strong>
-                <span className="mono">{duration(item.durationSeconds)}</span>
+                <span className={`${studioCls.mono} text-[11px] text-[#939598]`}>
+                  {duration(item.durationSeconds)}
+                </span>
               </div>
             ))
           ) : (
-            <p>Your lineup will appear here after you add programs.</p>
+            <p className="text-[#939598]">Your lineup will appear here after you add programs.</p>
           )}
         </div>
       </article>

@@ -30,6 +30,7 @@ import { api, errorMessage, type MediaItem } from "@/lib/api";
 import { duration, queueOffsets } from "@/lib/format";
 import { moveEntry, repeatDescription } from "@/lib/rundown";
 import { useStudio } from "@/lib/store";
+import { studioCls } from "@/lib/studio-ui";
 type Entry = { uid: string; item: MediaItem };
 function entries(items: MediaItem[]): Entry[] {
   const counts = new Map<number, number>();

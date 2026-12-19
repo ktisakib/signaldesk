@@ -85,7 +85,7 @@ export default function MediaDropZone() {
 
   return (
     <div
-      className="media-drop-zone"
+      className="border-2 border-dashed border-border rounded-xl p-5 mb-[18px] flex items-center justify-between gap-4 [overflow-wrap:anywhere]"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
