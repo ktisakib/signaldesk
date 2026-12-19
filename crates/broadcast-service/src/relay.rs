@@ -137,7 +137,9 @@ impl From<Option<&SavedConfig>> for PublicConfig {
         Self {
             channel_name: config.map(|c| c.channel_name.clone()).unwrap_or_default(),
             configured: config.is_some(),
-            host: config.map(|c| redact_public_host(&c.host)).unwrap_or_default(),
+            host: config
+                .map(|c| redact_public_host(&c.host))
+                .unwrap_or_default(),
             port: config.map(|c| c.port).unwrap_or(8890),
             viewer_url: config
                 .map(|c| redact_viewer_url(&c.viewer_url))
@@ -352,8 +354,12 @@ async fn put_config(
         }
     }
     save(&state.home, &config.channel_name, &config).await?;
-    crate::ensure_channel_context(&state.db, &config.channel_name, body.display_name.as_deref())
-        .await?;
+    crate::ensure_channel_context(
+        &state.db,
+        &config.channel_name,
+        body.display_name.as_deref(),
+    )
+    .await?;
     if current_channel != config.channel_name {
         crate::set_active_channel_id(&state, &config.channel_name).await?;
         if let Some(mut server) = state.media_server.lock().await.take() {

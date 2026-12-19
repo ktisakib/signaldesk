@@ -1,10 +1,9 @@
-SignalDesk 0.1.10 improves desktop live monitoring, media preparation visibility, and Windows installer efficiency.
+SignalDesk 0.1.11 introduces multi-channel desktop contexts, PRESSmoS TV portal branding, Better Auth administrator authentication, and a full Tailwind CSS v4 frontend refactor.
 
 Key updates in this release:
-- **Program Monitor & HLS Playback**: Resolved preview playback in Windows WebView2 using resilient inline HLS transmuxing and autoplay error recovery.
-- **Media Preparation Progress**: Live transcoding progress is now parsed and reported in real-time (`Preparing: <title> (<percentage>%)`) when caching media items.
-- **Active Preparation State**: The Program Monitor displays an active optimizing slate with live completion status during clip preparation instead of remaining on standby.
-- **Lean Windows Installer**: Switched WebView2 packaging to bootstrapper download mode and cleared archive staging, reducing the Windows setup package size from ~350MB+ down to ~85MB.
-- **Windows Setup Robustness**: Hardened PowerShell setup scripts and process execution pipelines for reliable native service startup.
+- **Multi-Channel Contexts**: Switch between multiple licensed TV channels on a single broadcaster installation via the PRESSmoS TV sidebar channel switcher combobox, with isolated queues, graphics, schedules, settings, and relay credentials per channel.
+- **PRESSmoS TV Public Landing Page**: Dedicated white-background live TV directory (`tv.pressmos.com`) streaming each station directly from its IPTV `.m3u8` URL with zero server IP exposure.
+- **Security & Authentication Hardening**: Removed legacy admin token login in favor of Better Auth email/password role-based (`admin`) access, and redacted server origin IPs from public endpoints and client metadata.
+- **Tailwind CSS v4 Migration**: Replaced legacy component stylesheets with pure Tailwind CSS utility classes across Studio, TV Portal, Account, and Relay Admin interfaces.
 
 Stop broadcasting before installing an update. The single Windows installer includes the desktop application and verified offline media runtime tools (FFmpeg, FFprobe, MediaMTX).

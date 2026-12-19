@@ -1,3 +1,4 @@
+import { version } from "../../package.json";
 import { useEffect } from "react";
 import { isTauri } from "@/lib/api";
 import {
@@ -150,7 +151,7 @@ export function SettingsUpdateCard() {
         <div className="grid gap-3 pb-[18px] border-b border-[#2c2d32]">
           <div className="flex items-center justify-between text-[13px]">
             <span className="text-[#939598]">Current Version</span>
-            <span className="font-medium font-mono">v0.1.10</span>
+            <span className="font-medium font-mono">v{version}</span>
           </div>
           <div className="flex items-center justify-between text-[13px]">
             <span className="text-[#939598]">Update Status</span>

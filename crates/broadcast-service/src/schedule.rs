@@ -70,11 +70,12 @@ pub(super) async fn run(s: Arc<AppState>) {
         let Ok(channel_id) = crate::active_channel_id(&s).await else {
             continue;
         };
-        let Ok(Some(r)) =
-            sqlx::query("SELECT start_at FROM channel_schedules WHERE channel_id=? AND status='pending'")
-                .bind(&channel_id)
-                .fetch_optional(&s.db)
-                .await
+        let Ok(Some(r)) = sqlx::query(
+            "SELECT start_at FROM channel_schedules WHERE channel_id=? AND status='pending'",
+        )
+        .bind(&channel_id)
+        .fetch_optional(&s.db)
+        .await
         else {
             continue;
         };

@@ -416,13 +416,11 @@ async fn ensure_channel_context(
         channel_name: label.chars().take(100).collect(),
         ..Settings::default()
     };
-    sqlx::query(
-        "INSERT OR IGNORE INTO channel_settings (channel_id, value) VALUES (?, ?)",
-    )
-    .bind(channel_id)
-    .bind(serde_json::to_string(&default_settings).map_err(|e| invalid(e.to_string()))?)
-    .execute(db)
-    .await?;
+    sqlx::query("INSERT OR IGNORE INTO channel_settings (channel_id, value) VALUES (?, ?)")
+        .bind(channel_id)
+        .bind(serde_json::to_string(&default_settings).map_err(|e| invalid(e.to_string()))?)
+        .execute(db)
+        .await?;
     Ok(())
 }
 
@@ -529,9 +527,10 @@ async fn database(home: &std::path::Path) -> Result<SqlitePool, Box<dyn std::err
         .fetch_one(&db)
         .await?;
         if has_legacy_schedule > 0 {
-            if let Some(row) = sqlx::query("SELECT start_at, status FROM scheduled_start WHERE id=1")
-                .fetch_optional(&db)
-                .await?
+            if let Some(row) =
+                sqlx::query("SELECT start_at, status FROM scheduled_start WHERE id=1")
+                    .fetch_optional(&db)
+                    .await?
             {
                 sqlx::query("INSERT OR IGNORE INTO channel_schedules (channel_id, start_at, status) VALUES (?, ?, ?)")
                     .bind(&initial_id)
@@ -547,15 +546,18 @@ async fn database(home: &std::path::Path) -> Result<SqlitePool, Box<dyn std::err
         .fetch_one(&db)
         .await?;
         if has_legacy_graphics > 0 {
-            if let Some(val) = sqlx::query_scalar::<_, String>("SELECT value FROM graphics WHERE id=1")
-                .fetch_optional(&db)
-                .await?
+            if let Some(val) =
+                sqlx::query_scalar::<_, String>("SELECT value FROM graphics WHERE id=1")
+                    .fetch_optional(&db)
+                    .await?
             {
-                sqlx::query("INSERT OR IGNORE INTO channel_graphics (channel_id, value) VALUES (?, ?)")
-                    .bind(&initial_id)
-                    .bind(val)
-                    .execute(&db)
-                    .await?;
+                sqlx::query(
+                    "INSERT OR IGNORE INTO channel_graphics (channel_id, value) VALUES (?, ?)",
+                )
+                .bind(&initial_id)
+                .bind(val)
+                .execute(&db)
+                .await?;
             }
         }
         let target_dir = home.join("channels").join(&initial_id);
@@ -1015,22 +1017,25 @@ struct ChannelContextSummary {
     bitrate_kbps: u32,
 }
 
-async fn channel_summaries(state: &AppState) -> Result<(String, Vec<ChannelContextSummary>), ApiError> {
+async fn channel_summaries(
+    state: &AppState,
+) -> Result<(String, Vec<ChannelContextSummary>), ApiError> {
     let active_id = active_channel_id(state).await?;
-    let rows = sqlx::query("SELECT id, display_name FROM channel_contexts ORDER BY created_at ASC, id ASC")
-        .fetch_all(&state.db)
-        .await?;
+    let rows = sqlx::query(
+        "SELECT id, display_name FROM channel_contexts ORDER BY created_at ASC, id ASC",
+    )
+    .fetch_all(&state.db)
+    .await?;
     let mut channels = Vec::with_capacity(rows.len());
     for row in rows {
         let id: String = row.get("id");
         let display_name: String = row.get("display_name");
         let cfg = settings_for(&state.db, &id).await?;
-        let queue_count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM channel_queues WHERE channel_id=?",
-        )
-        .bind(&id)
-        .fetch_one(&state.db)
-        .await?;
+        let queue_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM channel_queues WHERE channel_id=?")
+                .bind(&id)
+                .fetch_one(&state.db)
+                .await?;
         let relay_info = relay::public_info_for_channel(&state.home, &id).await;
         channels.push(ChannelContextSummary {
             is_active: id == active_id,
@@ -2045,9 +2050,9 @@ async fn local_only(
         .map(str::trim);
     if upload
         && (!web_mode
-            || !origin
+            || origin
                 .as_ref()
-                .is_some_and(|origin| origin.as_bytes() == format!("http://{host}").as_bytes()))
+                .is_none_or(|origin| origin.as_bytes() != format!("http://{host}").as_bytes()))
     {
         return ApiError(
             StatusCode::FORBIDDEN,
@@ -2848,7 +2853,7 @@ mod tests {
             send("/api/queue", Method::PUT, json!({ "ids": [1] }))
                 .await
                 .unwrap()
-            .status(),
+                .status(),
             StatusCode::OK
         );
         assert_eq!(
@@ -2895,7 +2900,10 @@ mod tests {
         );
         assert!(library_rows(&state, true).await.unwrap().is_empty());
         assert_eq!(library_rows(&state, false).await.unwrap().len(), 2);
-        assert_eq!(settings(&state).await.unwrap().channel_name, "Channel 10 TV");
+        assert_eq!(
+            settings(&state).await.unwrap().channel_name,
+            "Channel 10 TV"
+        );
         assert_eq!(
             send("/api/queue", Method::PUT, json!({ "ids": [2, 1] }))
                 .await

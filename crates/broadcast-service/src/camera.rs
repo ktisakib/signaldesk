@@ -107,7 +107,7 @@ async fn connect(
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let mut pending = state.camera.lock().await;
-    if !pending.as_ref().is_some_and(|camera| camera.id == id) {
+    if pending.as_ref().is_none_or(|camera| camera.id != id) {
         return Err(ApiError(
             StatusCode::NOT_FOUND,
             "Camera session is missing or already connected".into(),
