@@ -76,6 +76,14 @@ import MediaDropZone from "@/components/MediaDropZone";
 import Rundown from "@/components/Rundown";
 import SchedulePanel from "@/components/SchedulePanel";
 import BroadcastGraphics from "@/components/BroadcastGraphics";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { PressmosMark } from "@/components/PressmosLogo";
 
 type Page =
@@ -232,22 +240,82 @@ export default function Studio() {
   return (
     <div className="studio-shell">
       <aside className="sidebar" aria-label="Main navigation">
-        <a
-          className="brand"
-          href="#overview"
-          onClick={(event) => {
-            event.preventDefault();
-            setPage("overview");
-          }}
-          aria-label="PRESSmoS home"
-        >
-          <span className="brand-mark bg-white rounded-lg p-1 border border-white/15">
-            <PressmosMark className="w-6 h-6" />
-          </span>
-          <span>
-            PRESSmoS<span className="brand-period">.</span>
-          </span>
-        </a>
+        <div className="sidebar-brand-row">
+          <a
+            className="brand"
+            href="#overview"
+            onClick={(event) => {
+              event.preventDefault();
+              setPage("overview");
+            }}
+            aria-label="PRESSmoS TV home"
+          >
+            <span className="brand-mark bg-white rounded-lg p-1 border border-white/15">
+              <PressmosMark className="w-5 h-5" />
+            </span>
+            <span className="brand-text">
+              <span className="brand-name">PRESSmoS</span>
+              <span className="brand-tv-badge">TV</span>
+            </span>
+          </a>
+          <Select
+            value={activeChannelId}
+            disabled={!connected || busy || !!active}
+            onValueChange={(value) => {
+              if (!value) return;
+              if (value === "__manage__") {
+                setSwitcherOpen(true);
+                return;
+              }
+              if (value !== activeChannelId) {
+                const target = channels.find((c) => c.id === value);
+                void action(
+                  () => switchChannel(value),
+                  `Switched to channel "${target?.name || value}"`,
+                );
+              }
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label="Switch channel"
+              title={
+                active
+                  ? "Stop active broadcast before switching channel"
+                  : "Switch channel"
+              }
+              className="sidebar-channel-combo"
+            >
+              <SelectValue>
+                {settings?.channelName || activeChannel?.name || activeChannelId}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent align="start" sideOffset={6} className="min-w-52">
+              {channels.length > 0 ? (
+                channels.map((ch) => (
+                  <SelectItem key={ch.id} value={ch.id}>
+                    <span className="flex items-center justify-between gap-2 w-full">
+                      <span className="truncate font-medium">{ch.name}</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">
+                        {ch.id}
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))
+              ) : (
+                <SelectItem value={activeChannelId}>
+                  {settings?.channelName || "My channel"}
+                </SelectItem>
+              )}
+              <SelectSeparator />
+              <SelectItem value="__manage__">
+                <span className="flex items-center gap-1.5 text-[#ed1c24] font-medium">
+                  <Plus size={13} /> Manage channels…
+                </span>
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <button
           type="button"
           className="workspace-picker"

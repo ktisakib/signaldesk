@@ -68,39 +68,85 @@ pre {
   color-scheme: dark;
 }
 .sidebar {
-  width: 230px;
+  width: 276px;
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 20;
   display: flex;
   flex-direction: column;
-  padding: 30px 17px 0;
+  padding: 26px 14px 0;
   background: #0c0c0e;
   border-right: 1px solid #26272b;
+}
+.sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 11px;
+  gap: 8px;
+  padding: 0 2px;
   text-decoration: none;
-  font-size: 23px;
-  font-weight: 650;
-  letter-spacing: -1.2px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  flex-shrink: 0;
 }
 .brand-mark {
-  width: 31px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   color: #ed1c24;
+  flex-shrink: 0;
+}
+.brand-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.brand-name {
+  color: #ffffff;
+}
+.brand-tv-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ed1c24;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+}
+.sidebar-channel-combo {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 30px !important;
+  padding: 0 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 600;
+  background: #1b1c20 !important;
+  border-color: #30323a !important;
+  color: #f4f4f5 !important;
+}
+.sidebar-channel-combo:hover {
+  border-color: #464852 !important;
+  background: #222329 !important;
 }
 .brand-period {
   color: var(--studio-mint);
 }
 .workspace-picker {
   width: 100%;
-  margin: 32px 0 30px;
+  margin: 22px 0 24px;
   padding: 11px 10px;
   display: flex;
   align-items: center;
@@ -265,7 +311,7 @@ nav {
   box-shadow: 0 0 0 3px #22c55e0b;
 }
 .main-shell {
-  margin-left: 230px;
+  margin-left: 276px;
 }
 .topbar {
   height: 68px;
@@ -1684,17 +1730,17 @@ input[type="file"] {
 }
 @media (max-width: 1200px) {
   .sidebar {
-    width: 205px;
+    width: 248px;
     padding-left: 12px;
     padding-right: 12px;
   }
   .brand {
-    font-size: 21px;
-    padding-left: 6px;
+    font-size: 14px;
+    padding-left: 2px;
     gap: 6px;
   }
   .main-shell {
-    margin-left: 205px;
+    margin-left: 248px;
   }
   .computer-status {
     margin-left: -12px;
@@ -1808,11 +1854,13 @@ input[type="file"] {
   .brand {
     padding: 0;
   }
-  .brand > span:last-child {
-    display: none;
+  .brand-text,
+  .sidebar-channel-combo {
+    display: none !important;
   }
   .brand-mark {
     width: 38px;
+    height: 38px;
   }
   .workspace-picker,
   .nav-label,
