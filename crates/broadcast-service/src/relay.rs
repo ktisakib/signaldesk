@@ -17,7 +17,7 @@ use tokio::{
 const CONFIG_FILE: &str = "relay.json";
 const DEFAULT_ACCOUNT_URL: &str = "https://tv.pressmos.com";
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SavedConfig {
     channel_name: String,
@@ -96,14 +96,40 @@ impl SavedConfig {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct PublicConfig {
-    channel_name: String,
-    configured: bool,
-    host: String,
-    port: u16,
-    viewer_url: String,
-    account_name: Option<String>,
-    account_email: Option<String>,
+pub(super) struct PublicConfig {
+    pub(super) channel_name: String,
+    pub(super) configured: bool,
+    pub(super) host: String,
+    pub(super) port: u16,
+    pub(super) viewer_url: String,
+    pub(super) account_name: Option<String>,
+    pub(super) account_email: Option<String>,
+}
+
+fn is_ip_host(value: &str) -> bool {
+    let clean = value.trim().trim_matches(|c| c == '[' || c == ']');
+    !clean.is_empty() && clean.parse::<std::net::IpAddr>().is_ok()
+}
+
+fn redact_public_host(host: &str) -> String {
+    if host.is_empty() {
+        String::new()
+    } else if is_ip_host(host) {
+        "protected-relay".into()
+    } else {
+        host.to_string()
+    }
+}
+
+fn redact_viewer_url(raw: &str) -> String {
+    if raw.is_empty() {
+        return String::new();
+    }
+    match reqwest::Url::parse(raw) {
+        Ok(url) if url.host_str().is_some_and(is_ip_host) => String::new(),
+        Ok(_) => raw.to_string(),
+        Err(_) => String::new(),
+    }
 }
 
 impl From<Option<&SavedConfig>> for PublicConfig {
@@ -111,9 +137,11 @@ impl From<Option<&SavedConfig>> for PublicConfig {
         Self {
             channel_name: config.map(|c| c.channel_name.clone()).unwrap_or_default(),
             configured: config.is_some(),
-            host: config.map(|c| c.host.clone()).unwrap_or_default(),
+            host: config.map(|c| redact_public_host(&c.host)).unwrap_or_default(),
             port: config.map(|c| c.port).unwrap_or(8890),
-            viewer_url: config.map(|c| c.viewer_url.clone()).unwrap_or_default(),
+            viewer_url: config
+                .map(|c| redact_viewer_url(&c.viewer_url))
+                .unwrap_or_default(),
             account_name: config.and_then(|c| c.account_name.clone()),
             account_email: config.and_then(|c| c.account_email.clone()),
         }
@@ -160,6 +188,19 @@ pub(super) struct RemoteRelay {
     pending_login: Mutex<Option<PendingLogin>>,
 }
 
+impl RemoteRelay {
+    pub(super) async fn is_active(&self) -> bool {
+        self.runtime.lock().await.stop.is_some()
+    }
+
+    pub(super) async fn reset_idle_status(&self) {
+        let mut runtime = self.runtime.lock().await;
+        if runtime.stop.is_none() {
+            runtime.status = RelayStatus::default();
+        }
+    }
+}
+
 fn storage_error() -> ApiError {
     ApiError(
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -167,9 +208,8 @@ fn storage_error() -> ApiError {
     )
 }
 
-async fn load(home: &Path) -> Result<Option<SavedConfig>, ApiError> {
-    let path = home.join(CONFIG_FILE);
-    match tokio::fs::metadata(&path).await {
+async fn load_at(path: &Path) -> Result<Option<SavedConfig>, ApiError> {
+    match tokio::fs::metadata(path).await {
         Ok(metadata) if metadata.len() > 4096 => return Err(storage_error()),
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -181,8 +221,31 @@ async fn load(home: &Path) -> Result<Option<SavedConfig>, ApiError> {
     Ok(Some(config))
 }
 
-async fn save(home: &Path, config: &SavedConfig) -> Result<(), ApiError> {
-    let temporary = home.join(format!(
+pub(super) async fn legacy_channel_name(home: &Path) -> Option<String> {
+    load_at(&home.join(CONFIG_FILE))
+        .await
+        .ok()
+        .flatten()
+        .map(|c| c.channel_name)
+        .filter(|name| valid_channel(name))
+}
+
+async fn load(home: &Path, channel_id: &str) -> Result<Option<SavedConfig>, ApiError> {
+    let path = crate::channel_dir(home, channel_id)?.join(CONFIG_FILE);
+    load_at(&path).await
+}
+
+pub(super) async fn public_info_for_channel(home: &Path, channel_id: &str) -> PublicConfig {
+    let config = load(home, channel_id).await.ok().flatten();
+    PublicConfig::from(config.as_ref())
+}
+
+async fn save(home: &Path, channel_id: &str, config: &SavedConfig) -> Result<(), ApiError> {
+    let dir = crate::channel_dir(home, channel_id)?;
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|_| storage_error())?;
+    let temporary = dir.join(format!(
         ".relay-{}-{}.tmp",
         std::process::id(),
         chrono::Utc::now().timestamp_micros()
@@ -204,7 +267,7 @@ async fn save(home: &Path, config: &SavedConfig) -> Result<(), ApiError> {
     file.write_all(&bytes).await.map_err(|_| storage_error())?;
     file.sync_all().await.map_err(|_| storage_error())?;
     drop(file);
-    tokio::fs::rename(temporary, home.join(CONFIG_FILE))
+    tokio::fs::rename(temporary, dir.join(CONFIG_FILE))
         .await
         .map_err(|_| storage_error())?;
     pending.keep = true;
@@ -212,7 +275,8 @@ async fn save(home: &Path, config: &SavedConfig) -> Result<(), ApiError> {
 }
 
 async fn get_config(State(state): State<Arc<AppState>>) -> ApiResult<PublicConfig> {
-    let config = load(&state.home).await?;
+    let channel_id = crate::active_channel_id(&state).await?;
+    let config = load(&state.home, &channel_id).await?;
     Ok(Json(PublicConfig::from(config.as_ref())))
 }
 
@@ -228,6 +292,7 @@ struct ConfigUpdate {
     device_id: Option<String>,
     account_name: Option<String>,
     account_email: Option<String>,
+    display_name: Option<String>,
 }
 
 async fn put_config(
@@ -236,14 +301,23 @@ async fn put_config(
 ) -> ApiResult<PublicConfig> {
     let Json(body) = body.map_err(|_| invalid("Invalid relay server connection fields"))?;
     let _action = state.actions.lock().await;
-    if state.relay.runtime.lock().await.stop.is_some() {
+    let target_channel = body.channel_name.trim().to_string();
+    let current_channel = crate::active_channel_id(&state).await?;
+    if state.relay.runtime.lock().await.stop.is_some()
+        || (target_channel != current_channel
+            && (state.runtime.lock().await.stop.is_some() || state.youtube.is_active().await))
+    {
         return Err(invalid(
-            "Stop sending to relay server before changing the connection",
+            "Stop active broadcast and relay server before changing the connection",
         ));
     }
-    let previous = load(&state.home).await?;
+    let previous = if valid_channel(&target_channel) {
+        load(&state.home, &target_channel).await?
+    } else {
+        None
+    };
     let config = SavedConfig {
-        channel_name: body.channel_name.trim().to_string(),
+        channel_name: target_channel.clone(),
         host: body.host.trim().to_string(),
         port: body.port,
         viewer_url: body.viewer_url.trim().trim_end_matches('/').to_string(),
@@ -255,13 +329,13 @@ async fn put_config(
         device_token: body.device_token.or_else(|| {
             previous
                 .as_ref()
-                .filter(|c| c.channel_name == body.channel_name && c.host == body.host)
+                .filter(|c| c.channel_name == target_channel && c.host == body.host)
                 .and_then(|c| c.device_token.clone())
         }),
         device_id: body.device_id.or_else(|| {
             previous
                 .as_ref()
-                .filter(|c| c.channel_name == body.channel_name && c.host == body.host)
+                .filter(|c| c.channel_name == target_channel && c.host == body.host)
                 .and_then(|c| c.device_id.clone())
         }),
         account_name: body
@@ -277,7 +351,18 @@ async fn put_config(
             return Err(invalid("This licensed profile belongs to another installation. Activate this computer's installation ID."));
         }
     }
-    save(&state.home, &config).await?;
+    save(&state.home, &config.channel_name, &config).await?;
+    crate::ensure_channel_context(&state.db, &config.channel_name, body.display_name.as_deref())
+        .await?;
+    if current_channel != config.channel_name {
+        crate::set_active_channel_id(&state, &config.channel_name).await?;
+        if let Some(mut server) = state.media_server.lock().await.take() {
+            let _ = server.kill().await;
+        }
+        state.runtime.lock().await.status = crate::BroadcastStatus::default();
+        state.youtube.reset_idle_status().await;
+        crate::graphics::reload(&state).await?;
+    }
     Ok(Json(PublicConfig::from(Some(&config))))
 }
 
@@ -288,7 +373,9 @@ async fn clear_config(State(state): State<Arc<AppState>>) -> ApiResult<PublicCon
             "Stop sending to relay server before removing the connection",
         ));
     }
-    match tokio::fs::remove_file(state.home.join(CONFIG_FILE)).await {
+    let channel_id = crate::active_channel_id(&state).await?;
+    let path = crate::channel_dir(&state.home, &channel_id)?.join(CONFIG_FILE);
+    match tokio::fs::remove_file(path).await {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return Err(storage_error()),
@@ -318,7 +405,8 @@ async fn start(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
     {
         return Err(invalid("This FFmpeg build lacks SRT. Install an SRT-enabled FFmpeg build (the Windows setup and Docker runtime include it)."));
     }
-    let config = load(&state.home)
+    let channel_id = crate::active_channel_id(&state).await?;
+    let config = load(&state.home, &channel_id)
         .await?
         .ok_or_else(|| invalid("Connect a relay server channel first"))?;
     let port = settings(&state).await?.rtsp_port;
@@ -476,7 +564,8 @@ async fn relay(
 }
 
 async fn test_connection(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
-    let config = load(&state.home)
+    let channel_id = crate::active_channel_id(&state).await?;
+    let config = load(&state.home, &channel_id)
         .await?
         .ok_or_else(|| invalid("Save a relay connection first"))?;
     let client = reqwest::Client::builder()
@@ -582,6 +671,8 @@ struct LoginProfile {
     device_token: Option<String>,
     #[serde(default)]
     device_id: Option<String>,
+    #[serde(default)]
+    display_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -594,15 +685,16 @@ struct LoginAccount {
 struct PollLoginReply {
     status: String,
     profile: Option<LoginProfile>,
+    profiles: Option<Vec<LoginProfile>>,
     account: Option<LoginAccount>,
     error: Option<String>,
 }
 
 async fn login_start(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
     let _action = state.actions.lock().await;
-    if state.relay.runtime.lock().await.stop.is_some() {
+    if crate::any_stream_active(&state).await {
         return Err(invalid(
-            "Stop broadcasting to the relay before signing into another channel",
+            "Stop broadcasting before signing into another channel",
         ));
     }
     let server_url = account_base_url()?;
@@ -704,42 +796,81 @@ async fn login_poll(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
                 .profile
                 .ok_or_else(|| invalid("Web application did not return channel credentials"))?;
             let _action = state.actions.lock().await;
-            if state.relay.runtime.lock().await.stop.is_some() {
+            if crate::any_stream_active(&state).await {
                 return Err(invalid(
                     "Stop broadcasting before changing the active channel",
                 ));
             }
             let expected_id = installation_id(&state.home).await?;
-            if let Some(id) = &profile.device_id {
-                if id != &expected_id {
-                    return Err(invalid(
-                        "Returned profile belongs to a different installation",
-                    ));
+            let account_name: Option<String> = reply
+                .account
+                .as_ref()
+                .map(|a| a.name.trim().chars().take(120).collect());
+            let account_email: Option<String> = reply
+                .account
+                .as_ref()
+                .map(|a| a.email.trim().chars().take(160).collect());
+            let to_saved = |p: &LoginProfile| -> Result<SavedConfig, ApiError> {
+                if let Some(id) = &p.device_id {
+                    if id != &expected_id {
+                        return Err(invalid(
+                            "Returned profile belongs to a different installation",
+                        ));
+                    }
+                }
+                let cfg = SavedConfig {
+                    channel_name: p.channel_name.trim().to_string(),
+                    host: p.host.trim().to_string(),
+                    port: p.port,
+                    viewer_url: p.viewer_url.trim().trim_end_matches('/').to_string(),
+                    stream_key: p.stream_key.trim().to_string(),
+                    device_token: p.device_token.clone(),
+                    device_id: p.device_id.clone(),
+                    account_name: account_name.clone(),
+                    account_email: account_email.clone(),
+                };
+                cfg.validate()?;
+                Ok(cfg)
+            };
+            let active_config = to_saved(&profile)?;
+            let all_profiles = reply.profiles.unwrap_or_default();
+            let mut validated: Vec<(SavedConfig, Option<String>)> = Vec::new();
+            if all_profiles.is_empty() {
+                validated.push((active_config.clone(), profile.display_name.clone()));
+            } else {
+                for p in &all_profiles {
+                    validated.push((to_saved(p)?, p.display_name.clone()));
+                }
+                if !validated
+                    .iter()
+                    .any(|(c, _)| c.channel_name == active_config.channel_name)
+                {
+                    validated.insert(0, (active_config.clone(), profile.display_name.clone()));
                 }
             }
-            let config = SavedConfig {
-                channel_name: profile.channel_name.trim().to_string(),
-                host: profile.host.trim().to_string(),
-                port: profile.port,
-                viewer_url: profile.viewer_url.trim().trim_end_matches('/').to_string(),
-                stream_key: profile.stream_key.trim().to_string(),
-                device_token: profile.device_token,
-                device_id: profile.device_id,
-                account_name: reply
-                    .account
-                    .as_ref()
-                    .map(|a| a.name.trim().chars().take(120).collect()),
-                account_email: reply
-                    .account
-                    .as_ref()
-                    .map(|a| a.email.trim().chars().take(160).collect()),
-            };
-            config.validate()?;
-            save(&state.home, &config).await?;
+            let synced_count = validated.len();
+            for (cfg, display_name) in &validated {
+                save(&state.home, &cfg.channel_name, cfg).await?;
+                crate::ensure_channel_context(
+                    &state.db,
+                    &cfg.channel_name,
+                    display_name.as_deref(),
+                )
+                .await?;
+            }
+            crate::set_active_channel_id(&state, &active_config.channel_name).await?;
+            if let Some(mut server) = state.media_server.lock().await.take() {
+                let _ = server.kill().await;
+            }
+            state.runtime.lock().await.status = crate::BroadcastStatus::default();
+            state.youtube.reset_idle_status().await;
+            crate::graphics::reload(&state).await?;
             *state.relay.pending_login.lock().await = None;
             Ok(Json(json!({
                 "status": "completed",
-                "config": PublicConfig::from(Some(&config)),
+                "config": PublicConfig::from(Some(&active_config)),
+                "activeChannelId": active_config.channel_name,
+                "syncedCount": synced_count,
             })))
         }
         _ => Err(invalid("Unexpected sign-in status from web application")),
@@ -810,6 +941,8 @@ mod tests {
         assert!(c.validate().is_ok());
         let public = serde_json::to_string(&PublicConfig::from(Some(&c))).unwrap();
         assert!(!public.contains(&c.stream_key));
+        assert!(!public.contains("192.168.1.50"));
+        assert!(public.contains("protected-relay"));
         assert!(public.contains("news@example.test"));
         let args = relay_args(8554, &c);
         let target = args.last().unwrap();

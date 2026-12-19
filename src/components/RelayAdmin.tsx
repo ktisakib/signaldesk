@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { downloadRelayProfile } from "@/lib/relay";
+import { getSafePublicOrigin, isIpAddress } from "@/lib/tv";
 import { authClient } from "@/lib/auth-client";
 import { permits } from "../../server/permissions";
 import {
@@ -183,6 +184,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
   const [secret, setSecret] = useState<{ id: string; publishingKey: string } | null>(null);
   const [showIssueLicenseModal, setShowIssueLicenseModal] = useState(false);
   const [editingLicenseClient, setEditingLicenseClient] = useState<string>("");
+  const [licenseMaxDevices, setLicenseMaxDevices] = useState<number>(1);
+  const [licenseChannelLimit, setLicenseChannelLimit] = useState<number>(10);
+  const [formOwnerId, setFormOwnerId] = useState<string>("");
   const [showActivateDeviceModal, setShowActivateDeviceModal] = useState(false);
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
   const [showEditSubscriptionModal, setShowEditSubscriptionModal] = useState<Subscription | null>(null);
@@ -363,6 +367,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
   function saveChannel(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     void work(async () => {
+      let targetChannelId = editingChannel ? editingChannel.id : formId;
       if (editingChannel) {
         await request(`/api/channels/${editingChannel.id}`, token, "PUT", {
           name: formName,
@@ -376,13 +381,29 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
           name: formName,
           policy: formPolicy,
         });
+        targetChannelId = result.id || formId;
         setSecret(result);
         setNotice(`Channel "${formName}" created. You can download the connection profile below.`);
         setShowCreateChannelModal(false);
       }
+      if (formOwnerId && overview) {
+        const currentOwner = overview.owners.find((o) => o.channelId === targetChannelId)?.userId || "";
+        if (formOwnerId !== currentOwner) {
+          const assignRes = await fetch("/api/control/assign", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ channelId: targetChannelId, userId: formOwnerId }),
+          });
+          if (!assignRes.ok) {
+            const err = await assignRes.json().catch(() => ({}));
+            throw new Error(err.error || "Channel saved, but owner assignment failed");
+          }
+        }
+      }
       setFormId("");
       setFormName("");
       setFormPolicy({ ...defaultPolicy });
+      setFormOwnerId("");
     });
   }
 
@@ -1176,6 +1197,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         setFormId("");
                         setFormName("");
                         setFormPolicy({ ...defaultPolicy });
+                        setFormOwnerId("");
                         setShowCreateChannelModal(true);
                       }}
                     >
@@ -1230,7 +1252,16 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                 </div>
                                 <div>
                                   <div className="font-medium text-[#edf4ee]">{channel.name}</div>
-                                  <div className="text-xs text-[#7e9084] font-mono">{channel.id}</div>
+                                  <div className="text-xs text-[#7e9084] font-mono">
+                                    {channel.id}
+                                    {overview
+                                      ? (() => {
+                                          const ownerId = overview.owners.find((o) => o.channelId === channel.id)?.userId;
+                                          const owner = ownerId ? overview.clients.find((c) => c.id === ownerId) : null;
+                                          return owner ? ` · ${owner.name}` : "";
+                                        })()
+                                      : ""}
+                                  </div>
                                 </div>
                               </div>
                             </td>
@@ -1337,6 +1368,9 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                         setEditingChannel(channel);
                                         setFormName(channel.name);
                                         setFormPolicy({ ...channel.policy });
+                                        setFormOwnerId(
+                                          overview?.owners.find((o) => o.channelId === channel.id)?.userId || "",
+                                        );
                                       }}
                                     >
                                       <Edit className="size-3.5" />
@@ -1519,7 +1553,11 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     size="sm"
                     className="bg-[#23382c] text-[#b5edce] border border-[#335641] hover:bg-[#2e4c3a]"
                     onClick={() => {
-                      setEditingLicenseClient(overview?.clients?.[0]?.id || "");
+                      const firstClientId = overview?.clients?.[0]?.id || "";
+                      const existingLic = overview?.licenses?.find((l) => l.userId === firstClientId);
+                      setEditingLicenseClient(firstClientId);
+                      setLicenseMaxDevices(existingLic?.maxDevices ?? 1);
+                      setLicenseChannelLimit(existingLic?.channelLimit ?? 10);
                       setShowIssueLicenseModal(true);
                     }}
                   >
@@ -1661,6 +1699,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                                   className="border-[#2b3930] text-[#c9d7ce] hover:bg-[#1a231e]"
                                   onClick={() => {
                                     setEditingLicenseClient(lic.userId);
+                                    setLicenseMaxDevices(lic.maxDevices);
+                                    setLicenseChannelLimit(lic.channelLimit);
                                     setShowIssueLicenseModal(true);
                                   }}
                                 >
@@ -2018,7 +2058,7 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                 }}
               >
                 <div className="form-group">
-                  <label htmlFor="pub-host">Public Publishing IP or Hostname</label>
+                  <label htmlFor="pub-host">Public Publishing Hostname (or IP)</label>
                   <Input
                     id="pub-host"
                     required
@@ -2026,7 +2066,12 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     onChange={(e) => setPlatform({ ...platform, publicHost: e.target.value })}
                     className="bg-[#111713] border-[#253229]"
                   />
-                  <span className="form-hint">Used in broadcaster connection profiles for SRT stream publishing.</span>
+                  <span className="form-hint">Used in broadcaster connection profiles for SRT stream publishing. Use a DNS hostname to keep your origin IP hidden.</span>
+                  {isIpAddress(platform.publicHost) && (
+                    <span className="form-hint text-[#fca5a5]">
+                      Warning: Entering a raw IP embeds it inside broadcaster connection profiles. Use a DNS hostname (e.g. ingest.example.com) instead.
+                    </span>
+                  )}
                 </div>
 
                 <div className="form-group">
@@ -2463,6 +2508,28 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                     />
                   </div>
 
+                  {overview && overview.clients.length > 0 && (
+                    <div className="form-group">
+                      <label htmlFor="ch-owner">Assigned Owner Account (Optional)</label>
+                      <select
+                        id="ch-owner"
+                        value={formOwnerId}
+                        onChange={(e) => setFormOwnerId(e.target.value)}
+                        className="w-full bg-[#111713] text-[#dce8df] border border-[#253229] rounded-lg p-2.5 text-xs"
+                      >
+                        <option value="">Unassigned / keep current</option>
+                        {overview.clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} · {c.email}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="form-hint">
+                        Assigning an owner checks their license channel limit and enables licensed publishing.
+                      </span>
+                    </div>
+                  )}
+
                   <div className="flex items-center gap-2 pt-2">
                     <input
                       type="checkbox"
@@ -2619,7 +2686,13 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         <select
                           required
                           value={editingLicenseClient}
-                          onChange={(e) => setEditingLicenseClient(e.target.value)}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            setEditingLicenseClient(nextId);
+                            const nextLic = overview.licenses.find((l) => l.userId === nextId);
+                            setLicenseMaxDevices(nextLic?.maxDevices ?? 1);
+                            setLicenseChannelLimit(nextLic?.channelLimit ?? 10);
+                          }}
                           className="w-full bg-[#111713] text-[#dce8df] border border-[#253229] rounded-lg p-2.5 text-xs"
                         >
                           {overview.clients.map((c) => (
@@ -2649,6 +2722,22 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                         />
                       </div>
 
+                      <div className="flex items-center justify-between gap-2 bg-[#111713] border border-[#253229] rounded-lg px-3 py-2">
+                        <span className="text-xs text-[#9fb2a6]">Quick license preset</span>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          className="border-[#335641] text-[#b5edce] hover:bg-[#1c2b22]"
+                          onClick={() => {
+                            setLicenseMaxDevices(1);
+                            setLicenseChannelLimit(10);
+                          }}
+                        >
+                          10 Channels · 1 Device
+                        </Button>
+                      </div>
+
                       <div className="grid grid-cols-2 gap-4">
                         <div className="form-group">
                           <label>Max Broadcaster Devices</label>
@@ -2658,7 +2747,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                             name="maxDevices"
                             min={1}
                             max={1000}
-                            defaultValue={currentLic?.maxDevices || 1}
+                            value={licenseMaxDevices}
+                            onChange={(e) => setLicenseMaxDevices(Number(e.target.value))}
                             className="bg-[#111713] border-[#253229]"
                           />
                         </div>
@@ -2671,7 +2761,8 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                             name="channelLimit"
                             min={1}
                             max={1000}
-                            defaultValue={currentLic?.channelLimit || 1}
+                            value={licenseChannelLimit}
+                            onChange={(e) => setLicenseChannelLimit(Number(e.target.value))}
                             className="bg-[#111713] border-[#253229]"
                           />
                         </div>
@@ -2753,9 +2844,21 @@ export default function RelayAdmin({ accountMode = false }: { accountMode?: bool
                   className="w-full bg-[#b5edce] text-[#0f1f16] font-semibold"
                   onClick={() => {
                     const url = URL.createObjectURL(
-                      new Blob([JSON.stringify({ ...issuedLicenseKey, url: location.origin + "/" }, null, 2)], {
-                        type: "application/json",
-                      }),
+                      new Blob(
+                        [
+                          JSON.stringify(
+                            {
+                              ...issuedLicenseKey,
+                              url: (getSafePublicOrigin(location.origin) || "") + "/",
+                            },
+                            null,
+                            2,
+                          ),
+                        ],
+                        {
+                          type: "application/json",
+                        },
+                      ),
                     );
                     const a = document.createElement("a");
                     a.href = url;

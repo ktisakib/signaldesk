@@ -13,12 +13,14 @@ pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new().route("/start", get(read).put(save).delete(cancel))
 }
 async fn init(s: &AppState) -> Result<(), crate::ApiError> {
-    sqlx::query("CREATE TABLE IF NOT EXISTS scheduled_start(id INTEGER PRIMARY KEY CHECK(id=1),start_at TEXT NOT NULL,status TEXT NOT NULL)").execute(&s.db).await.map_err(|e|invalid(e.to_string()))?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS channel_schedules(channel_id TEXT PRIMARY KEY,start_at TEXT NOT NULL,status TEXT NOT NULL)").execute(&s.db).await.map_err(|e|invalid(e.to_string()))?;
     Ok(())
 }
 async fn read(State(s): State<Arc<AppState>>) -> ApiResult<serde_json::Value> {
     init(&s).await?;
-    let r = sqlx::query("SELECT start_at,status FROM scheduled_start WHERE id=1")
+    let channel_id = crate::active_channel_id(&s).await?;
+    let r = sqlx::query("SELECT start_at,status FROM channel_schedules WHERE channel_id=?")
+        .bind(&channel_id)
         .fetch_optional(&s.db)
         .await
         .map_err(|e| invalid(e.to_string()))?;
@@ -38,13 +40,21 @@ async fn save(
     if crate::library_rows(&s, true).await?.is_empty() {
         return Err(invalid("Add shows to the queue first"));
     }
-    sqlx::query("INSERT INTO scheduled_start VALUES(1,?,'pending') ON CONFLICT(id) DO UPDATE SET start_at=excluded.start_at,status='pending'").bind(at.to_rfc3339()).execute(&s.db).await.map_err(|e|invalid(e.to_string()))?;
+    let channel_id = crate::active_channel_id(&s).await?;
+    sqlx::query("INSERT INTO channel_schedules VALUES(?,?,'pending') ON CONFLICT(channel_id) DO UPDATE SET start_at=excluded.start_at,status='pending'")
+        .bind(&channel_id)
+        .bind(at.to_rfc3339())
+        .execute(&s.db)
+        .await
+        .map_err(|e| invalid(e.to_string()))?;
     Ok(Json(json!({"ok":true})))
 }
 async fn cancel(State(s): State<Arc<AppState>>) -> ApiResult<serde_json::Value> {
     let _action = s.actions.lock().await;
     init(&s).await?;
-    sqlx::query("DELETE FROM scheduled_start")
+    let channel_id = crate::active_channel_id(&s).await?;
+    sqlx::query("DELETE FROM channel_schedules WHERE channel_id=?")
+        .bind(&channel_id)
         .execute(&s.db)
         .await
         .map_err(|e| invalid(e.to_string()))?;
@@ -57,8 +67,12 @@ pub(super) async fn run(s: Arc<AppState>) {
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         let _action = s.actions.lock().await;
+        let Ok(channel_id) = crate::active_channel_id(&s).await else {
+            continue;
+        };
         let Ok(Some(r)) =
-            sqlx::query("SELECT start_at FROM scheduled_start WHERE id=1 AND status='pending'")
+            sqlx::query("SELECT start_at FROM channel_schedules WHERE channel_id=? AND status='pending'")
+                .bind(&channel_id)
                 .fetch_optional(&s.db)
                 .await
         else {
@@ -78,8 +92,9 @@ pub(super) async fn run(s: Arc<AppState>) {
         } else {
             // Claim before launch: a crash must not replay a scheduled show twice.
             let claimed = sqlx::query(
-                "UPDATE scheduled_start SET status='starting' WHERE id=1 AND status='pending'",
+                "UPDATE channel_schedules SET status='starting' WHERE channel_id=? AND status='pending'",
             )
+            .bind(&channel_id)
             .execute(&s.db)
             .await;
             if !claimed.is_ok_and(|r| r.rows_affected() == 1) {
@@ -91,8 +106,9 @@ pub(super) async fn run(s: Arc<AppState>) {
                 "failed"
             }
         };
-        let _ = sqlx::query("UPDATE scheduled_start SET status=? WHERE id=1")
+        let _ = sqlx::query("UPDATE channel_schedules SET status=? WHERE channel_id=?")
             .bind(outcome)
+            .bind(&channel_id)
             .execute(&s.db)
             .await;
     }
@@ -129,7 +145,9 @@ mod tests {
             .fetch_one(&s.db)
             .await
             .unwrap();
-        sqlx::query("INSERT INTO queue(position,media_id) VALUES(0,?)")
+        let channel_id = crate::active_channel_id(&s).await.unwrap();
+        sqlx::query("INSERT INTO channel_queues(channel_id,position,media_id) VALUES(?,0,?)")
+            .bind(&channel_id)
             .bind(id)
             .execute(&s.db)
             .await
@@ -151,7 +169,7 @@ mod tests {
         assert_eq!(saved["startAt"], second);
         assert_eq!(saved["status"], "pending");
         assert_eq!(
-            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM scheduled_start")
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM channel_schedules")
                 .fetch_one(&s.db)
                 .await
                 .unwrap(),

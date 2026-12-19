@@ -244,14 +244,17 @@ fn render(config: &Config, previous: &Config, age: f64, time: f64) -> Result<Vec
         .map_err(|_| "Cannot encode broadcast graphics".into())
 }
 async fn table(s: &AppState) -> Result<(), ApiError> {
-    sqlx::query("CREATE TABLE IF NOT EXISTS graphics(id INTEGER PRIMARY KEY CHECK(id=1),value TEXT NOT NULL)").execute(&s.db).await?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS channel_graphics(channel_id TEXT PRIMARY KEY,value TEXT NOT NULL)").execute(&s.db).await?;
     Ok(())
 }
 async fn load(s: &AppState) -> Result<Config, ApiError> {
     table(s).await?;
-    let value: Option<String> = sqlx::query_scalar("SELECT value FROM graphics WHERE id=1")
-        .fetch_optional(&s.db)
-        .await?;
+    let channel_id = crate::active_channel_id(s).await?;
+    let value: Option<String> =
+        sqlx::query_scalar("SELECT value FROM channel_graphics WHERE channel_id=?")
+            .bind(&channel_id)
+            .fetch_optional(&s.db)
+            .await?;
     let config = value
         .map(|v| serde_json::from_str::<Config>(&v))
         .transpose()
@@ -259,6 +262,14 @@ async fn load(s: &AppState) -> Result<Config, ApiError> {
         .unwrap_or_default();
     config.validate()?;
     Ok(config)
+}
+pub(super) async fn reload(s: &AppState) -> Result<(), ApiError> {
+    let c = load(s).await?;
+    let mut v = s.graphics.inner.lock().unwrap();
+    v.previous = v.config.clone();
+    v.config = Arc::new(c);
+    v.changed = Instant::now();
+    Ok(())
 }
 async fn get_config(State(s): State<Arc<AppState>>) -> ApiResult<Config> {
     Ok(Json(load(&s).await?))
@@ -271,9 +282,11 @@ async fn put_config(
     c.validate()?;
     let _action = s.actions.lock().await;
     table(&s).await?;
+    let channel_id = crate::active_channel_id(&s).await?;
     sqlx::query(
-        "INSERT INTO graphics VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value",
+        "INSERT INTO channel_graphics VALUES(?,?) ON CONFLICT(channel_id) DO UPDATE SET value=excluded.value",
     )
+    .bind(&channel_id)
     .bind(serde_json::to_string(&c).map_err(|_| invalid("Cannot save graphics"))?)
     .execute(&s.db)
     .await?;

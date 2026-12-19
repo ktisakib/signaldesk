@@ -30,6 +30,25 @@ export interface Settings {
   loopQueue: boolean;
 }
 
+export interface ChannelContext {
+  id: string;
+  name: string;
+  isActive: boolean;
+  configured: boolean;
+  host: string;
+  port: number;
+  viewerUrl: string;
+  accountName?: string | null;
+  accountEmail?: string | null;
+  queueCount: number;
+  bitrateKbps: number;
+}
+
+export interface ChannelsResponse {
+  activeChannelId: string;
+  channels: ChannelContext[];
+}
+
 export interface BroadcastStatus {
   state: "idle" | "starting" | "live" | "error";
   source: "test" | "queue" | "camera" | null;

@@ -1,7 +1,8 @@
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { getPrimaryIptvUrl } from "@/lib/tv";
 import Licenses, { type License, type LicensedDevice } from "./Licenses";
 import RelayAdmin from "./RelayAdmin";
 import { permits } from "../../server/permissions";
@@ -15,6 +16,7 @@ interface Channel {
   id: string;
   name: string;
   online: boolean;
+  path?: string;
 }
 interface Subscription {
   userId: string;
@@ -40,7 +42,12 @@ export default function AccountPanel() {
   const [busy, setBusy] = useState(false);
   const [desktopSession, setDesktopSession] = useState("");
   const [desktopDeviceId, setDesktopDeviceId] = useState("");
-  const [desktopConnectedChannel, setDesktopConnectedChannel] = useState("");
+  const [desktopConnectedInfo, setDesktopConnectedInfo] = useState<{
+    channelName: string;
+    syncedCount: number;
+  } | null>(null);
+  const [previewChannelId, setPreviewChannelId] = useState<string | null>(null);
+  const [copiedChannelId, setCopiedChannelId] = useState<string | null>(null);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -100,6 +107,9 @@ export default function AccountPanel() {
       ),
     ) ?? [];
   const ownLicense = data?.licenses.find((l) => l.userId === data.actor.id);
+  const ownActiveDevices =
+    data?.devices.filter((d) => d.userId === data.actor.id && !d.revoked)
+      .length ?? 0;
   const desktopAlreadyRegistered =
     !!desktopDeviceId &&
     !!data?.devices.some(
@@ -108,10 +118,15 @@ export default function AccountPanel() {
         d.deviceId.toLowerCase() === desktopDeviceId.toLowerCase() &&
         !d.revoked,
     );
-  const people = (name: string) => (
+  const people = (name: string, defaultUserId = "") => (
     <label>
       {name}
-      <select name="userId" required className="account-select">
+      <select
+        name="userId"
+        required
+        defaultValue={defaultUserId}
+        className="account-select"
+      >
         <option value="">Choose an account</option>
         {data?.clients.map((p) => (
           <option key={p.id} value={p.id}>
@@ -208,14 +223,24 @@ export default function AccountPanel() {
             <span>{session.data.user.name}</span>
             <strong>{data?.actor.role || "user"}</strong>
             <span>{data?.channels.length ?? 0} channels available</span>
+            {ownLicense && (
+              <span>
+                License: {ownedChannels.length} / {ownLicense.channelLimit} channels ·{" "}
+                {ownActiveDevices} / {ownLicense.maxDevices} device
+                {ownLicense.maxDevices === 1 ? "" : "s"}
+              </span>
+            )}
           </div>
-          {desktopConnectedChannel && (
+          {desktopConnectedInfo && (
             <section role="status">
               <h2>Desktop app connected</h2>
               <p>
                 SignalDesk Desktop is now linked to{" "}
-                <strong>{desktopConnectedChannel}</strong>. You can return to
-                the desktop application.
+                <strong>{desktopConnectedInfo.channelName}</strong>
+                {desktopConnectedInfo.syncedCount > 1
+                  ? ` and synced all ${desktopConnectedInfo.syncedCount} channels to this device for instant switching.`
+                  : "."}{" "}
+                You can return to the desktop application.
               </p>
             </section>
           )}
@@ -244,13 +269,18 @@ export default function AccountPanel() {
                   onSubmit={(e) =>
                     form(e, async (f) => {
                       const channelId = String(f.get("channelId"));
-                      await post("desktop-login/complete", {
+                      const syncAll = f.get("syncAll") === "on";
+                      const reply = await post("desktop-login/complete", {
                         sessionId: desktopSession,
                         channelId,
                         label: f.get("label"),
+                        syncAll,
                         ...(f.get("key") ? { key: f.get("key") } : {}),
                       });
-                      setDesktopConnectedChannel(channelId);
+                      setDesktopConnectedInfo({
+                        channelName: channelId,
+                        syncedCount: Number(reply?.syncedCount) || 1,
+                      });
                       setDesktopSession("");
                       if (typeof window !== "undefined") {
                         const url = new URL(window.location.href);
@@ -262,7 +292,7 @@ export default function AccountPanel() {
                   }
                 >
                   <label>
-                    Channel
+                    Active channel
                     <select
                       name="channelId"
                       required
@@ -296,6 +326,27 @@ export default function AccountPanel() {
                       />
                     </label>
                   )}
+                  {ownedChannels.length > 1 && (
+                    <label
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: "8px",
+                        gridColumn: "1 / -1",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        name="syncAll"
+                        defaultChecked
+                        style={{ width: "auto" }}
+                      />
+                      <span>
+                        Sync all {ownedChannels.length} assigned channels to
+                        this single device for channel switching in Desktop
+                      </span>
+                    </label>
+                  )}
                   <Button type="submit" disabled={busy}>
                     Authorize & connect desktop
                   </Button>
@@ -306,59 +357,122 @@ export default function AccountPanel() {
           <section>
             <h2>Your TV channels</h2>
             <p>
-              Names appear to viewers. Stream IDs and laptop connections stay
-              the same.
+              Manage each individual channel below. Display names appear to
+              viewers while stream IDs and device credentials stay stable.
             </p>
             <div className="account-channels">
-              {data?.channels.map((c) => (
-                <article key={c.id}>
-                  <div className="account-row">
-                    <h3>{c.name}</h3>
-                    <span>{c.online ? "ON AIR" : "OFFLINE"}</span>
-                  </div>
-                  <small>Stream ID: {c.id}</small>
-                  <form
-                    onSubmit={(e) =>
-                      form(e, (f) =>
-                        post("rename", {
-                          channelId: c.id,
-                          name: f.get("name"),
-                        }),
-                      )
-                    }
-                  >
-                    <label>
-                      TV channel name
-                      <Input
-                        name="name"
-                        defaultValue={c.name}
-                        maxLength={100}
-                        required
-                      />
-                    </label>
-                    <Button type="submit" disabled={busy}>
-                      Save name
-                    </Button>
-                  </form>
-                  {admin && (
+              {data?.channels.map((c) => {
+                const ownerRecord = data.owners.find(
+                  (o) => o.channelId === c.id,
+                );
+                const ownerPerson = ownerRecord
+                  ? data.clients.find((p) => p.id === ownerRecord.userId)
+                  : undefined;
+                const streamPath = c.path || `/streams/${c.id}/index.m3u8`;
+                const streamUrl = getPrimaryIptvUrl(
+                  { path: streamPath },
+                  typeof window !== "undefined" ? window.location.origin : "",
+                );
+                const previewing = previewChannelId === c.id;
+                return (
+                  <article key={c.id}>
+                    <div className="account-row">
+                      <h3>{c.name}</h3>
+                      <span>{c.online ? "ON AIR" : "OFFLINE"}</span>
+                    </div>
+                    <small>
+                      Stream ID: <code>{c.id}</code>
+                      {ownerPerson
+                        ? ` · Owner: ${ownerPerson.name}`
+                        : ownerRecord?.userId === data.actor.id
+                          ? " · Owned by you"
+                          : ""}
+                    </small>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                        margin: "10px 0",
+                      }}
+                    >
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          if (
+                            typeof navigator !== "undefined" &&
+                            navigator.clipboard
+                          ) {
+                            void navigator.clipboard.writeText(streamUrl);
+                            setCopiedChannelId(c.id);
+                            setTimeout(() => setCopiedChannelId(null), 2000);
+                          }
+                        }}
+                      >
+                        {copiedChannelId === c.id ? "Copied URL" : "Copy M3U8"}
+                      </Button>
+                      {c.online && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          onClick={() =>
+                            setPreviewChannelId(previewing ? null : c.id)
+                          }
+                        >
+                          {previewing ? "Hide preview" : "Preview live"}
+                        </Button>
+                      )}
+                    </div>
+                    {previewing && c.online && (
+                      <ChannelHlsPreview url={streamPath} title={c.name} />
+                    )}
                     <form
                       onSubmit={(e) =>
                         form(e, (f) =>
-                          post("assign", {
+                          post("rename", {
                             channelId: c.id,
-                            userId: f.get("userId"),
+                            name: f.get("name"),
                           }),
                         )
                       }
                     >
-                      {people("Channel owner")}
-                      <Button type="submit" variant="outline" disabled={busy}>
-                        Assign owner
+                      <label>
+                        TV channel name
+                        <Input
+                          name="name"
+                          defaultValue={c.name}
+                          maxLength={100}
+                          required
+                        />
+                      </label>
+                      <Button type="submit" disabled={busy}>
+                        Save name
                       </Button>
                     </form>
-                  )}
-                </article>
-              ))}
+                    {admin && (
+                      <form
+                        key={`${c.id}-${ownerRecord?.userId || "unassigned"}`}
+                        onSubmit={(e) =>
+                          form(e, (f) =>
+                            post("assign", {
+                              channelId: c.id,
+                              userId: f.get("userId"),
+                            }),
+                          )
+                        }
+                      >
+                        {people("Channel owner", ownerRecord?.userId || "")}
+                        <Button type="submit" variant="outline" disabled={busy}>
+                          Assign owner
+                        </Button>
+                      </form>
+                    )}
+                  </article>
+                );
+              })}
             </div>
             {data?.channels.length === 0 && (
               <p>
@@ -380,7 +494,7 @@ export default function AccountPanel() {
               admin={admin}
               currentUserId={data.actor.id}
               clients={data.clients}
-              channels={data.channels}
+              channels={ownedChannels}
               licenses={data.licenses}
               devices={data.devices}
               refresh={load}
@@ -620,5 +734,54 @@ export default function AccountPanel() {
         </>
       )}
     </main>
+  );
+}
+
+function ChannelHlsPreview({ url, title }: { url: string; title: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const element = videoRef.current;
+    if (!element || !url) return;
+    let cancelled = false;
+    let player: { destroy: () => void } | undefined;
+    async function start() {
+      const { default: Hls } = await import("hls.js");
+      if (cancelled || !element) return;
+      if (Hls.isSupported()) {
+        const hls = new Hls({ lowLatencyMode: true, enableWorker: false });
+        hls.loadSource(url);
+        hls.attachMedia(element);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          element.play().catch(() => {});
+        });
+        player = hls;
+      } else if (element.canPlayType("application/vnd.apple.mpegurl")) {
+        element.src = url;
+        element.play().catch(() => {});
+      }
+    }
+    void start();
+    return () => {
+      cancelled = true;
+      player?.destroy();
+      element.removeAttribute("src");
+      element.load();
+    };
+  }, [url]);
+  return (
+    <video
+      ref={videoRef}
+      controls
+      muted
+      playsInline
+      aria-label={`Live preview of ${title}`}
+      style={{
+        width: "100%",
+        borderRadius: "8px",
+        background: "#000",
+        marginBottom: "10px",
+        aspectRatio: "16 / 9",
+      }}
+    />
   );
 }

@@ -478,6 +478,7 @@ try {
   );
 
   // Re-login on already-registered desktop works without re-entering license key
+  // and syncs all owned channels for switching on the single device
   const secondStart = await (
     await control(
       new Request(origin + "/api/control/desktop-login/start", {
@@ -497,6 +498,33 @@ try {
     ).status,
     200,
   );
+  const secondPoll = await (
+    await control(
+      new Request(origin + "/api/control/desktop-login/poll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: secondStart.sessionId,
+          pollToken: secondStart.pollToken,
+        }),
+      }),
+    )
+  ).json();
+  assert.equal(secondPoll.profile.channelName, "other-news");
+  assert.deepEqual(
+    secondPoll.profiles.map((p: any) => p.channelName).sort(),
+    ["other-news", "test-news"],
+  );
+
+  // Batch activation for all channels on one device
+  const batchAct = await call(client, "license-activate-all", {
+    key: replacement,
+    deviceId: desktopId,
+    label: "Desktop A",
+  });
+  assert.equal(batchAct.status, 200);
+  const batchBody = await batchAct.json();
+  assert.equal(batchBody.profiles.length, 2);
 
   console.log(
     "PASS: license expiry/renewal, device slots under concurrency, multiple channels per device, rotation/revocation, secret redaction, and desktop web login",

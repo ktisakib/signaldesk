@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { downloadRelayProfile, type RelayProfile } from "@/lib/relay";
+import { getSafePublicOrigin } from "@/lib/tv";
 export interface License {
   userId: string;
   keyPrefix: string;
@@ -36,16 +37,26 @@ export default function Licenses({
   refresh,
 }: Props) {
   const [client, setClient] = useState("");
+  const [maxDevices, setMaxDevices] = useState(1);
+  const [channelLimit, setChannelLimit] = useState(10);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<{ key: string; email: string } | null>(
     null,
   );
+  const [batchMessage, setBatchMessage] = useState("");
   const selected = licenses.find((l) => l.userId === client);
+  function selectClient(userId: string) {
+    setClient(userId);
+    const lic = licenses.find((l) => l.userId === userId);
+    setMaxDevices(lic?.maxDevices ?? 1);
+    setChannelLimit(lic?.channelLimit ?? 10);
+  }
   async function action(path: string, body: unknown) {
     setBusy(true);
     setError("");
     setIssued(null);
+    setBatchMessage("");
     try {
       const r = await fetch("/api/control/" + path, {
         method: "POST",
@@ -60,6 +71,14 @@ export default function Licenses({
           email: clients.find((c) => c.id === client)?.email || "",
         });
       if (v.profile) downloadRelayProfile(v.profile as RelayProfile);
+      if (Array.isArray(v.profiles)) {
+        v.profiles.forEach((p: RelayProfile, idx: number) => {
+          setTimeout(() => downloadRelayProfile(p), idx * 150);
+        });
+        setBatchMessage(
+          `Activated device and downloaded ${v.profiles.length} channel connection profiles.`,
+        );
+      }
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -155,7 +174,7 @@ export default function Licenses({
               <select
                 required
                 value={client}
-                onChange={(e) => setClient(e.target.value)}
+                onChange={(e) => selectClient(e.target.value)}
                 className="account-select"
               >
                 <option value="">Choose an account</option>
@@ -174,7 +193,7 @@ export default function Licenses({
                 name="expiresAt"
                 defaultValue={localTime(
                   selected?.expiresAt ||
-                    new Date(Date.now() + 30 * 86400000).toISOString(),
+                  new Date(Date.now() + 30 * 86400000).toISOString(),
                 )}
               />
             </label>
@@ -186,7 +205,8 @@ export default function Licenses({
                 name="maxDevices"
                 min={1}
                 max={1000}
-                defaultValue={selected?.maxDevices || 1}
+                value={maxDevices}
+                onChange={(e) => setMaxDevices(Number(e.target.value))}
               />
             </label>
             <label>
@@ -197,9 +217,23 @@ export default function Licenses({
                 name="channelLimit"
                 min={1}
                 max={1000}
-                defaultValue={selected?.channelLimit || 1}
+                value={channelLimit}
+                onChange={(e) => setChannelLimit(Number(e.target.value))}
               />
             </label>
+            <div style={{ display: "flex", gap: "8px", alignItems: "end", flexWrap: "wrap" }}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setMaxDevices(1);
+                  setChannelLimit(10);
+                }}
+              >
+                Preset: 10 channels · 1 device
+              </Button>
+            </div>
             <label>
               Status
               <select
@@ -241,7 +275,12 @@ export default function Licenses({
                     new Blob(
                       [
                         JSON.stringify(
-                          { ...issued, url: location.origin + "/account/" },
+                          {
+                          ...issued,
+                          url:
+                            (getSafePublicOrigin(location.origin) || "") +
+                            "/account/",
+                        },
                           null,
                           2,
                         ),
@@ -312,20 +351,29 @@ export default function Licenses({
           <h3>Activate this broadcaster</h3>
           <p>
             Copy the installation ID from the desktop app’s relay panel. Enter
-            your license key and choose a channel, then import the downloaded
-            profile into that same installation. Repeat for other channels on
-            the same device without using another slot.
+            your license key and choose an individual channel — or download all
+            assigned channels for that single installation without using extra
+            device slots.
           </p>
+          {batchMessage && <p role="status">{batchMessage}</p>}
           <form
             className="account-grid"
-            onSubmit={(e) =>
-              submit(e, "license-activate", (f) => ({
-                key: f.get("key"),
-                deviceId: f.get("deviceId"),
-                label: f.get("label"),
-                channelId: f.get("channelId"),
-              }))
-            }
+            onSubmit={(e) => {
+              const submitter = (
+                e.nativeEvent as { submitter?: HTMLElement | null }
+              ).submitter as HTMLButtonElement | null;
+              const all = submitter?.value === "all";
+              submit(
+                e,
+                all ? "license-activate-all" : "license-activate",
+                (f) => ({
+                  key: f.get("key"),
+                  deviceId: f.get("deviceId"),
+                  label: f.get("label"),
+                  ...(all ? {} : { channelId: f.get("channelId") }),
+                }),
+              );
+            }}
           >
             <label>
               License key
@@ -350,17 +398,37 @@ export default function Licenses({
             </label>
             <label>
               Channel
-              <select className="account-select" name="channelId" required>
-                {channels.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+              <select
+                className="account-select"
+                name="channelId"
+                required={channels.length > 0}
+              >
+                {channels.length === 0 ? (
+                  <option value="">No owned channels assigned</option>
+                ) : (
+                  channels.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.id})
+                    </option>
+                  ))
+                )}
               </select>
             </label>
-            <Button disabled={busy} type="submit">
-              Activate & download profile
-            </Button>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+              <Button disabled={busy || channels.length === 0} type="submit" value="single">
+                Activate & download channel
+              </Button>
+              {channels.length > 1 && (
+                <Button
+                  disabled={busy}
+                  type="submit"
+                  value="all"
+                  variant="outline"
+                >
+                  Activate & download all ({channels.length})
+                </Button>
+              )}
+            </div>
           </form>
         </>
       )}

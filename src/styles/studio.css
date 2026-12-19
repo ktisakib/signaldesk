@@ -99,6 +99,7 @@ pre {
   color: var(--studio-mint);
 }
 .workspace-picker {
+  width: 100%;
   margin: 32px 0 30px;
   padding: 11px 10px;
   display: flex;
@@ -107,6 +108,18 @@ pre {
   border: 1px solid var(--studio-line);
   border-radius: 7px;
   background: #1b1c20;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.workspace-picker:hover {
+  border-color: #464852;
+  background: #222329;
+}
+.workspace-picker:focus-visible {
+  outline: 2px solid #ed1c24;
+  outline-offset: 2px;
 }
 .channel-avatar {
   width: 31px;

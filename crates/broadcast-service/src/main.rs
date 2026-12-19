@@ -365,6 +365,97 @@ fn process(name: &str, home: &std::path::Path) -> Command {
     command
 }
 
+const DEFAULT_CHANNEL_ID: &str = "default";
+
+fn channel_dir(home: &std::path::Path, channel_id: &str) -> Result<PathBuf, ApiError> {
+    if !relay::valid_channel(channel_id) {
+        return Err(invalid(
+            "Use a channel ID with 1–64 lowercase letters, digits or hyphens",
+        ));
+    }
+    Ok(home.join("channels").join(channel_id))
+}
+
+async fn active_channel_id(state: &AppState) -> Result<String, ApiError> {
+    let id: Option<String> = sqlx::query_scalar("SELECT channel_id FROM active_context WHERE id=1")
+        .fetch_optional(&state.db)
+        .await?;
+    Ok(id.unwrap_or_else(|| DEFAULT_CHANNEL_ID.to_string()))
+}
+
+async fn ensure_channel_context(
+    db: &SqlitePool,
+    channel_id: &str,
+    display_name: Option<&str>,
+) -> Result<(), ApiError> {
+    if !relay::valid_channel(channel_id) {
+        return Err(invalid(
+            "Use a channel ID with 1–64 lowercase letters, digits or hyphens",
+        ));
+    }
+    let label = display_name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            if channel_id == DEFAULT_CHANNEL_ID {
+                "SignalDesk TV"
+            } else {
+                channel_id
+            }
+        });
+    let now = chrono::Utc::now().to_rfc3339();
+    sqlx::query(
+        "INSERT INTO channel_contexts (id, display_name, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
+    )
+    .bind(channel_id)
+    .bind(label)
+    .bind(&now)
+    .execute(db)
+    .await?;
+    let default_settings = Settings {
+        channel_name: label.chars().take(100).collect(),
+        ..Settings::default()
+    };
+    sqlx::query(
+        "INSERT OR IGNORE INTO channel_settings (channel_id, value) VALUES (?, ?)",
+    )
+    .bind(channel_id)
+    .bind(serde_json::to_string(&default_settings).map_err(|e| invalid(e.to_string()))?)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+async fn set_active_channel_id(state: &AppState, channel_id: &str) -> Result<(), ApiError> {
+    if !relay::valid_channel(channel_id) {
+        return Err(invalid("Invalid channel ID"));
+    }
+    sqlx::query(
+        "INSERT INTO active_context (id, channel_id) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET channel_id=excluded.channel_id",
+    )
+    .bind(channel_id)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+async fn any_stream_active(state: &AppState) -> bool {
+    state.runtime.lock().await.stop.is_some()
+        || state.relay.is_active().await
+        || state.youtube.is_active().await
+}
+
+async fn migrate_legacy_file(from: &std::path::Path, to: &std::path::Path) {
+    if tokio::fs::metadata(from).await.is_ok() && tokio::fs::metadata(to).await.is_err() {
+        if let Some(parent) = to.parent() {
+            let _ = tokio::fs::create_dir_all(parent).await;
+        }
+        if tokio::fs::rename(from, to).await.is_err() {
+            let _ = tokio::fs::copy(from, to).await;
+        }
+    }
+}
+
 async fn database(home: &std::path::Path) -> Result<SqlitePool, Box<dyn std::error::Error>> {
     tokio::fs::create_dir_all(home).await?;
     let options = SqliteConnectOptions::from_str("sqlite:")?
@@ -375,23 +466,125 @@ async fn database(home: &std::path::Path) -> Result<SqlitePool, Box<dyn std::err
     sqlx::query("CREATE TABLE IF NOT EXISTS media (id INTEGER PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL UNIQUE, duration REAL NOT NULL, size INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, has_audio INTEGER NOT NULL)").execute(&db).await?;
     sqlx::query("CREATE TABLE IF NOT EXISTS queue (position INTEGER PRIMARY KEY, media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE)").execute(&db).await?;
     sqlx::query("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id=1), value TEXT NOT NULL)").execute(&db).await?;
-    sqlx::query("INSERT OR IGNORE INTO settings (id,value) VALUES (1,?)")
-        .bind(serde_json::to_string(&Settings::default())?)
-        .execute(&db)
+    sqlx::query("CREATE TABLE IF NOT EXISTS channel_contexts (id TEXT PRIMARY KEY, display_name TEXT NOT NULL, created_at TEXT NOT NULL)").execute(&db).await?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS active_context (id INTEGER PRIMARY KEY CHECK (id=1), channel_id TEXT NOT NULL)").execute(&db).await?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS channel_settings (channel_id TEXT PRIMARY KEY, value TEXT NOT NULL)").execute(&db).await?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS channel_queues (channel_id TEXT NOT NULL, position INTEGER NOT NULL, media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE, PRIMARY KEY (channel_id, position))").execute(&db).await?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS channel_schedules (channel_id TEXT PRIMARY KEY, start_at TEXT NOT NULL, status TEXT NOT NULL)").execute(&db).await?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS channel_graphics (channel_id TEXT PRIMARY KEY, value TEXT NOT NULL)").execute(&db).await?;
+
+    let existing_active: Option<String> =
+        sqlx::query_scalar("SELECT channel_id FROM active_context WHERE id=1")
+            .fetch_optional(&db)
+            .await?;
+    if existing_active.is_none() {
+        let initial_id = relay::legacy_channel_name(home)
+            .await
+            .unwrap_or_else(|| DEFAULT_CHANNEL_ID.to_string());
+        let legacy_settings: Option<String> =
+            sqlx::query_scalar("SELECT value FROM settings WHERE id=1")
+                .fetch_optional(&db)
+                .await?;
+        let parsed_settings: Settings = legacy_settings
+            .as_deref()
+            .and_then(|v| serde_json::from_str(v).ok())
+            .unwrap_or_default();
+        let label = if parsed_settings.channel_name.trim().is_empty() {
+            initial_id.clone()
+        } else {
+            parsed_settings.channel_name.clone()
+        };
+        let now = chrono::Utc::now().to_rfc3339();
+        sqlx::query("INSERT OR IGNORE INTO channel_contexts (id, display_name, created_at) VALUES (?, ?, ?)")
+            .bind(&initial_id)
+            .bind(&label)
+            .bind(&now)
+            .execute(&db)
+            .await?;
+        sqlx::query("INSERT OR REPLACE INTO active_context (id, channel_id) VALUES (1, ?)")
+            .bind(&initial_id)
+            .execute(&db)
+            .await?;
+        sqlx::query("INSERT OR IGNORE INTO channel_settings (channel_id, value) VALUES (?, ?)")
+            .bind(&initial_id)
+            .bind(serde_json::to_string(&parsed_settings)?)
+            .execute(&db)
+            .await?;
+        let legacy_queue = sqlx::query("SELECT position, media_id FROM queue ORDER BY position")
+            .fetch_all(&db)
+            .await?;
+        for row in legacy_queue {
+            let pos: i64 = row.get("position");
+            let mid: i64 = row.get("media_id");
+            sqlx::query("INSERT OR IGNORE INTO channel_queues (channel_id, position, media_id) VALUES (?, ?, ?)")
+                .bind(&initial_id)
+                .bind(pos)
+                .bind(mid)
+                .execute(&db)
+                .await?;
+        }
+        let has_legacy_schedule: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='scheduled_start'",
+        )
+        .fetch_one(&db)
         .await?;
+        if has_legacy_schedule > 0 {
+            if let Some(row) = sqlx::query("SELECT start_at, status FROM scheduled_start WHERE id=1")
+                .fetch_optional(&db)
+                .await?
+            {
+                sqlx::query("INSERT OR IGNORE INTO channel_schedules (channel_id, start_at, status) VALUES (?, ?, ?)")
+                    .bind(&initial_id)
+                    .bind(row.get::<String, _>("start_at"))
+                    .bind(row.get::<String, _>("status"))
+                    .execute(&db)
+                    .await?;
+            }
+        }
+        let has_legacy_graphics: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='graphics'",
+        )
+        .fetch_one(&db)
+        .await?;
+        if has_legacy_graphics > 0 {
+            if let Some(val) = sqlx::query_scalar::<_, String>("SELECT value FROM graphics WHERE id=1")
+                .fetch_optional(&db)
+                .await?
+            {
+                sqlx::query("INSERT OR IGNORE INTO channel_graphics (channel_id, value) VALUES (?, ?)")
+                    .bind(&initial_id)
+                    .bind(val)
+                    .execute(&db)
+                    .await?;
+            }
+        }
+        let target_dir = home.join("channels").join(&initial_id);
+        migrate_legacy_file(&home.join("relay.json"), &target_dir.join("relay.json")).await;
+        migrate_legacy_file(&home.join("youtube.json"), &target_dir.join("youtube.json")).await;
+    }
     Ok(db)
 }
 
+async fn settings_for(db: &SqlitePool, channel_id: &str) -> Result<Settings, ApiError> {
+    let value: Option<String> =
+        sqlx::query_scalar("SELECT value FROM channel_settings WHERE channel_id=?")
+            .bind(channel_id)
+            .fetch_optional(db)
+            .await?;
+    match value {
+        Some(raw) => serde_json::from_str(&raw).map_err(|_| {
+            ApiError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Saved settings are invalid".into(),
+            )
+        }),
+        None => Ok(Settings::default()),
+    }
+}
+
 async fn settings(state: &AppState) -> Result<Settings, ApiError> {
-    let value: String = sqlx::query_scalar("SELECT value FROM settings WHERE id=1")
-        .fetch_one(&state.db)
-        .await?;
-    serde_json::from_str(&value).map_err(|_| {
-        ApiError(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Saved settings are invalid".into(),
-        )
-    })
+    let channel_id = active_channel_id(state).await?;
+    settings_for(&state.db, &channel_id).await
 }
 
 async fn status(State(state): State<Arc<AppState>>) -> ApiResult<BroadcastStatus> {
@@ -403,14 +596,20 @@ async fn status(State(state): State<Arc<AppState>>) -> ApiResult<BroadcastStatus
 }
 
 async fn library_rows(state: &AppState, queue: bool) -> Result<Vec<MediaItem>, ApiError> {
-    let query = if queue {
-        "SELECT media.* FROM queue JOIN media ON queue.media_id=media.id ORDER BY queue.position"
-    } else {
-        "SELECT * FROM media ORDER BY id DESC"
-    };
-    Ok(sqlx::query(query)
+    let rows = if queue {
+        let channel_id = active_channel_id(state).await?;
+        sqlx::query(
+            "SELECT media.* FROM channel_queues JOIN media ON channel_queues.media_id=media.id WHERE channel_queues.channel_id=? ORDER BY channel_queues.position",
+        )
+        .bind(&channel_id)
         .fetch_all(&state.db)
         .await?
+    } else {
+        sqlx::query("SELECT * FROM media ORDER BY id DESC")
+            .fetch_all(&state.db)
+            .await?
+    };
+    Ok(rows
         .iter()
         .map(|row| MediaItem {
             id: row.get("id"),
@@ -693,6 +892,7 @@ async fn put_queue(
     if body.ids.len() > 1000 {
         return Err(invalid("Queue is limited to 1000 entries"));
     }
+    let channel_id = active_channel_id(&state).await?;
     let mut tx = state.db.begin().await?;
     for id in &body.ids {
         let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media WHERE id=?")
@@ -703,9 +903,13 @@ async fn put_queue(
             return Err(invalid(format!("Media {id} no longer exists")));
         }
     }
-    sqlx::query("DELETE FROM queue").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM channel_queues WHERE channel_id=?")
+        .bind(&channel_id)
+        .execute(&mut *tx)
+        .await?;
     for (position, id) in body.ids.iter().enumerate() {
-        sqlx::query("INSERT INTO queue (position,media_id) VALUES (?,?)")
+        sqlx::query("INSERT INTO channel_queues (channel_id,position,media_id) VALUES (?,?,?)")
+            .bind(&channel_id)
             .bind(position as i64)
             .bind(id)
             .execute(&mut *tx)
@@ -773,8 +977,18 @@ async fn put_settings(
             ));
         }
     }
-    sqlx::query("UPDATE settings SET value=? WHERE id=1")
-        .bind(serde_json::to_string(&config).map_err(|e| invalid(e.to_string()))?)
+    let channel_id = active_channel_id(&state).await?;
+    ensure_channel_context(&state.db, &channel_id, Some(&config.channel_name)).await?;
+    sqlx::query(
+        "INSERT INTO channel_settings (channel_id, value) VALUES (?, ?) ON CONFLICT(channel_id) DO UPDATE SET value=excluded.value",
+    )
+    .bind(&channel_id)
+    .bind(serde_json::to_string(&config).map_err(|e| invalid(e.to_string()))?)
+    .execute(&state.db)
+    .await?;
+    sqlx::query("UPDATE channel_contexts SET display_name=? WHERE id=?")
+        .bind(config.channel_name.trim())
+        .bind(&channel_id)
         .execute(&state.db)
         .await?;
     if !is_live {
@@ -783,6 +997,273 @@ async fn put_settings(
         }
     }
     Ok(Json(config))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChannelContextSummary {
+    id: String,
+    name: String,
+    is_active: bool,
+    configured: bool,
+    host: String,
+    port: u16,
+    viewer_url: String,
+    account_name: Option<String>,
+    account_email: Option<String>,
+    queue_count: i64,
+    bitrate_kbps: u32,
+}
+
+async fn channel_summaries(state: &AppState) -> Result<(String, Vec<ChannelContextSummary>), ApiError> {
+    let active_id = active_channel_id(state).await?;
+    let rows = sqlx::query("SELECT id, display_name FROM channel_contexts ORDER BY created_at ASC, id ASC")
+        .fetch_all(&state.db)
+        .await?;
+    let mut channels = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id: String = row.get("id");
+        let display_name: String = row.get("display_name");
+        let cfg = settings_for(&state.db, &id).await?;
+        let queue_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM channel_queues WHERE channel_id=?",
+        )
+        .bind(&id)
+        .fetch_one(&state.db)
+        .await?;
+        let relay_info = relay::public_info_for_channel(&state.home, &id).await;
+        channels.push(ChannelContextSummary {
+            is_active: id == active_id,
+            name: if cfg.channel_name.trim().is_empty() {
+                display_name
+            } else {
+                cfg.channel_name
+            },
+            configured: relay_info.configured,
+            host: relay_info.host,
+            port: relay_info.port,
+            viewer_url: relay_info.viewer_url,
+            account_name: relay_info.account_name,
+            account_email: relay_info.account_email,
+            queue_count,
+            bitrate_kbps: cfg.bitrate_kbps,
+            id,
+        });
+    }
+    Ok((active_id, channels))
+}
+
+async fn get_channels(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
+    let (active_id, channels) = channel_summaries(&state).await?;
+    Ok(Json(json!({
+        "activeChannelId": active_id,
+        "channels": channels,
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CreateChannelBody {
+    id: Option<String>,
+    name: String,
+}
+
+fn slugify_channel_id(name: &str) -> String {
+    let mut slug = String::new();
+    let mut prev_dash = false;
+    for ch in name.trim().to_ascii_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch);
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
+        if slug.len() >= 48 {
+            break;
+        }
+    }
+    let trimmed = slug.trim_matches('-').to_string();
+    if trimmed.is_empty() {
+        format!("channel-{}", chrono::Utc::now().timestamp() % 100000)
+    } else {
+        trimmed
+    }
+}
+
+async fn create_channel(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<CreateChannelBody>,
+) -> ApiResult<Value> {
+    let _action = state.actions.lock().await;
+    if any_stream_active(&state).await {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "Stop active broadcast and relay output before creating or switching channels".into(),
+        ));
+    }
+    let name = body.name.trim();
+    if name.is_empty() || name.len() > 100 {
+        return Err(invalid("Channel name must contain 1–100 characters"));
+    }
+    let channel_id = match body.id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => raw.to_string(),
+        None => slugify_channel_id(name),
+    };
+    if !relay::valid_channel(&channel_id) {
+        return Err(invalid(
+            "Use a channel ID with 1–64 lowercase letters, digits or hyphens",
+        ));
+    }
+    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM channel_contexts WHERE id=?")
+        .bind(&channel_id)
+        .fetch_one(&state.db)
+        .await?;
+    if exists > 0 {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "Channel context already exists".into(),
+        ));
+    }
+    ensure_channel_context(&state.db, &channel_id, Some(name)).await?;
+    set_active_channel_id(&state, &channel_id).await?;
+    if let Some(mut server) = state.media_server.lock().await.take() {
+        let _ = server.kill().await;
+    }
+    {
+        let mut runtime = state.runtime.lock().await;
+        runtime.status = BroadcastStatus::default();
+    }
+    graphics::reload(&state).await?;
+    let (active_id, channels) = channel_summaries(&state).await?;
+    Ok(Json(json!({
+        "ok": true,
+        "activeChannelId": active_id,
+        "channels": channels,
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SwitchChannelBody {
+    channel_id: String,
+}
+
+async fn switch_channel(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<SwitchChannelBody>,
+) -> ApiResult<Value> {
+    let _action = state.actions.lock().await;
+    if any_stream_active(&state).await {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "Stop active broadcast and relay output before switching channel context".into(),
+        ));
+    }
+    let channel_id = body.channel_id.trim();
+    if !relay::valid_channel(channel_id) {
+        return Err(invalid("Invalid channel ID"));
+    }
+    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM channel_contexts WHERE id=?")
+        .bind(channel_id)
+        .fetch_one(&state.db)
+        .await?;
+    if exists == 0 {
+        return Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "Channel context not found".into(),
+        ));
+    }
+    set_active_channel_id(&state, channel_id).await?;
+    if let Some(mut server) = state.media_server.lock().await.take() {
+        let _ = server.kill().await;
+    }
+    {
+        let mut runtime = state.runtime.lock().await;
+        runtime.status = BroadcastStatus::default();
+    }
+    state.relay.reset_idle_status().await;
+    state.youtube.reset_idle_status().await;
+    graphics::reload(&state).await?;
+    let (active_id, channels) = channel_summaries(&state).await?;
+    Ok(Json(json!({
+        "ok": true,
+        "activeChannelId": active_id,
+        "channels": channels,
+    })))
+}
+
+async fn delete_channel(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Value> {
+    let _action = state.actions.lock().await;
+    if any_stream_active(&state).await {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "Stop active broadcast and relay output before removing a channel".into(),
+        ));
+    }
+    if !relay::valid_channel(&id) {
+        return Err(invalid("Invalid channel ID"));
+    }
+    let active_id = active_channel_id(&state).await?;
+    let mut tx = state.db.begin().await?;
+    sqlx::query("DELETE FROM channel_queues WHERE channel_id=?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM channel_schedules WHERE channel_id=?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM channel_graphics WHERE channel_id=?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM channel_settings WHERE channel_id=?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM channel_contexts WHERE id=?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    if let Ok(dir) = channel_dir(&state.home, &id) {
+        let _ = tokio::fs::remove_dir_all(dir).await;
+    }
+    if active_id == id {
+        let next: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM channel_contexts ORDER BY created_at ASC, id ASC LIMIT 1",
+        )
+        .fetch_optional(&state.db)
+        .await?;
+        let next_id = match next {
+            Some(found) => found,
+            None => {
+                ensure_channel_context(&state.db, DEFAULT_CHANNEL_ID, None).await?;
+                DEFAULT_CHANNEL_ID.to_string()
+            }
+        };
+        set_active_channel_id(&state, &next_id).await?;
+        if let Some(mut server) = state.media_server.lock().await.take() {
+            let _ = server.kill().await;
+        }
+        {
+            let mut runtime = state.runtime.lock().await;
+            runtime.status = BroadcastStatus::default();
+        }
+        state.relay.reset_idle_status().await;
+        state.youtube.reset_idle_status().await;
+        graphics::reload(&state).await?;
+    }
+    let (active_id, channels) = channel_summaries(&state).await?;
+    Ok(Json(json!({
+        "ok": true,
+        "activeChannelId": active_id,
+        "channels": channels,
+    })))
 }
 
 async fn log_line(state: &AppState, line: String) {
@@ -1631,6 +2112,9 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/library/{id}", axum::routing::delete(delete_media))
         .route("/api/queue", get(get_queue).put(put_queue))
         .route("/api/settings", get(get_settings).put(put_settings))
+        .route("/api/channels", get(get_channels).post(create_channel))
+        .route("/api/channels/switch", post(switch_channel))
+        .route("/api/channels/{id}", axum::routing::delete(delete_channel))
         .route("/api/diagnostics", get(diagnostics))
         .route("/api/system/shutdown", post(shutdown_for_update))
         .route("/api/broadcast/start", post(start_broadcast))
@@ -2283,5 +2767,200 @@ mod tests {
             .iter()
             .all(|timestamp| timestamp.is_some_and(|timestamp| timestamp >= 11.9)));
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[tokio::test]
+    async fn channel_contexts_isolate_settings_queues_graphics_and_relays_on_one_device() {
+        let state = web_test_state("multi-channel-context").await;
+        let app = router(Arc::clone(&state));
+        let send = |uri: &str, method: Method, body: Value| {
+            app.clone().oneshot(
+                Request::builder()
+                    .uri(uri)
+                    .method(method)
+                    .header(header::HOST, "127.0.0.1:9780")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(axum::body::Body::from(body.to_string()))
+                    .unwrap(),
+            )
+        };
+
+        // Shared media item in library
+        sqlx::query("INSERT INTO media VALUES (1,'Clip A','/a.mp4',10,1000,1280,720,1)")
+            .execute(&state.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO media VALUES (2,'Clip B','/b.mp4',15,2000,1280,720,1)")
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        // Import 10 relay profiles sharing the same single installation ID
+        let device_id_res = send("/api/relay/device-id", Method::GET, json!({}))
+            .await
+            .unwrap();
+        assert_eq!(device_id_res.status(), StatusCode::OK);
+        let device_body: Value = serde_json::from_slice(
+            &axum::body::to_bytes(device_id_res.into_body(), 4096)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let device_id = device_body["deviceId"].as_str().unwrap().to_string();
+        let token = "a".repeat(64);
+
+        for idx in 1..=10 {
+            let slug = format!("ch-{idx}");
+            let res = send(
+                "/api/relay/config",
+                Method::PUT,
+                json!({
+                    "channelName": slug,
+                    "displayName": format!("Channel {idx} TV"),
+                    "host": "relay.example.test",
+                    "port": 8890,
+                    "viewerUrl": "https://relay.example.test",
+                    "streamKey": format!("stream-key-number-{idx:02}-secret"),
+                    "deviceId": device_id,
+                    "deviceToken": token,
+                    "accountName": "Single Device Broadcaster",
+                    "accountEmail": "broadcaster@example.test",
+                }),
+            )
+            .await
+            .unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+        }
+
+        // Customize ch-1 vs ch-10
+        assert_eq!(
+            send(
+                "/api/channels/switch",
+                Method::POST,
+                json!({ "channelId": "ch-1" })
+            )
+            .await
+            .unwrap()
+            .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            send("/api/queue", Method::PUT, json!({ "ids": [1] }))
+                .await
+                .unwrap()
+            .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            send(
+                "/api/settings",
+                Method::PUT,
+                json!({
+                    "channelName": "News One",
+                    "bitrateKbps": 3500,
+                    "publicHost": "",
+                    "hlsPort": 8888,
+                    "rtspPort": 8554,
+                    "loopQueue": false
+                })
+            )
+            .await
+            .unwrap()
+            .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            send(
+                "/api/graphics/config",
+                Method::PUT,
+                json!({ "enabled": true, "lowerThirdEnabled": true, "lowerTitle": "Anchor One" })
+            )
+            .await
+            .unwrap()
+            .status(),
+            StatusCode::OK
+        );
+
+        // Switch to ch-10 and verify it stays isolated
+        assert_eq!(
+            send(
+                "/api/channels/switch",
+                Method::POST,
+                json!({ "channelId": "ch-10" })
+            )
+            .await
+            .unwrap()
+            .status(),
+            StatusCode::OK
+        );
+        assert!(library_rows(&state, true).await.unwrap().is_empty());
+        assert_eq!(library_rows(&state, false).await.unwrap().len(), 2);
+        assert_eq!(settings(&state).await.unwrap().channel_name, "Channel 10 TV");
+        assert_eq!(
+            send("/api/queue", Method::PUT, json!({ "ids": [2, 1] }))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+
+        let list_res = send("/api/channels", Method::GET, json!({})).await.unwrap();
+        let list_json: Value = serde_json::from_slice(
+            &axum::body::to_bytes(list_res.into_body(), 16384)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(list_json["activeChannelId"], "ch-10");
+        // default + ch-1..ch-10
+        assert!(list_json["channels"].as_array().unwrap().len() >= 11);
+
+        // Block channel switching while a broadcast is active
+        let (stop_tx, _) = watch::channel(false);
+        state.runtime.lock().await.stop = Some(stop_tx);
+        assert_eq!(
+            send(
+                "/api/channels/switch",
+                Method::POST,
+                json!({ "channelId": "ch-1" })
+            )
+            .await
+            .unwrap()
+            .status(),
+            StatusCode::CONFLICT
+        );
+        state.runtime.lock().await.stop = None;
+
+        // Switching back to ch-1 restores ch-1's queue, settings, and relay config
+        assert_eq!(
+            send(
+                "/api/channels/switch",
+                Method::POST,
+                json!({ "channelId": "ch-1" })
+            )
+            .await
+            .unwrap()
+            .status(),
+            StatusCode::OK
+        );
+        let q = library_rows(&state, true).await.unwrap();
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].id, 1);
+        assert_eq!(settings(&state).await.unwrap().channel_name, "News One");
+        assert_eq!(settings(&state).await.unwrap().bitrate_kbps, 3500);
+        let relay_res = send("/api/relay/config", Method::GET, json!({}))
+            .await
+            .unwrap();
+        let relay_json: Value = serde_json::from_slice(
+            &axum::body::to_bytes(relay_res.into_body(), 4096)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(relay_json["channelName"], "ch-1");
+        assert_eq!(relay_json["configured"], true);
+
+        state.db.close().await;
+        tokio::fs::remove_dir_all(&state.home).await.unwrap();
     }
 }

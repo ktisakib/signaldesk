@@ -24,6 +24,45 @@ export const licenseActive = (
 const fail = (status: number, error: string) =>
   Response.json({ error }, { status });
 type Relay = (path: string, method?: string, body?: unknown) => Promise<any>;
+function isIpHostname(hostname: string): boolean {
+  const clean = hostname.trim().replace(/^\[|\]$/g, "");
+  if (!clean) return false;
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(clean)) return true;
+  return clean.includes(":");
+}
+function safeViewerOrigin(raw: string | undefined, fallback: URL): string {
+  const candidate = (raw || "").trim().replace(/\/+$/, "");
+  if (candidate) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.hostname && !isIpHostname(parsed.hostname)) {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore invalid URL and use fallback
+    }
+  }
+  return fallback.origin;
+}
+function buildRelayProfile(
+  channelId: string,
+  platform: any,
+  streamKey: string,
+  deviceAuth?: { deviceId: string; deviceToken: string },
+  displayName?: string,
+) {
+  const fallbackOrigin = new URL(process.env.BETTER_AUTH_URL!);
+  return {
+    format: "signaldesk-connection-v1" as const,
+    channelName: channelId,
+    host: platform.publicHost || fallbackOrigin.hostname,
+    port: platform.srtPort || 8890,
+    viewerUrl: safeViewerOrigin(platform.publicWebUrl, fallbackOrigin),
+    streamKey,
+    ...(deviceAuth ?? {}),
+    ...(displayName ? { displayName } : {}),
+  };
+}
 const publicFields = {
   userId: licenses.userId,
   keyPrefix: licenses.keyPrefix,
@@ -59,7 +98,8 @@ export async function licenseControl(
   relay: Relay,
 ) {
   const admin = permits(actor.role, "users");
-  if (path === "license-activate") {
+  if (path === "license-activate" || path === "license-activate-all") {
+    const batch = path === "license-activate-all";
     if (
       typeof body.key !== "string" ||
       body.key.length > 128 ||
@@ -70,12 +110,15 @@ export async function licenseControl(
       typeof body.label !== "string" ||
       !body.label.trim() ||
       body.label.length > 80 ||
-      typeof body.channelId !== "string" ||
-      !/^[a-z0-9-]{1,64}$/.test(body.channelId)
+      (!batch &&
+        (typeof body.channelId !== "string" ||
+          !/^[a-z0-9-]{1,64}$/.test(body.channelId)))
     )
       return fail(
         400,
-        "Enter the license key, installation ID, device name and channel",
+        batch
+          ? "Enter the license key, installation ID and device name"
+          : "Enter the license key, installation ID, device name and channel",
       );
     body.deviceId = body.deviceId.toLowerCase();
     return db.transaction(async (tx) => {
@@ -93,12 +136,16 @@ export async function licenseControl(
         )
       )
         return fail(403, "License invalid, expired or revoked");
-      const [owner] = await tx
+      const ownedRows = await tx
         .select()
         .from(channelOwners)
-        .where(eq(channelOwners.channelId, body.channelId));
-      if (owner?.userId !== actor.id)
-        return fail(403, "Channel does not belong to this account");
+        .where(eq(channelOwners.userId, actor.id));
+      if (!batch) {
+        if (!ownedRows.some((o) => o.channelId === body.channelId))
+          return fail(403, "Channel does not belong to this account");
+      } else if (ownedRows.length === 0) {
+        return fail(404, "No channels are assigned to this account");
+      }
       const devices = await tx
         .select()
         .from(licenseDevices)
@@ -126,8 +173,47 @@ export async function licenseControl(
         activatedAt: new Date(),
       };
       const platform = await relay("/api/platform");
-      const connection = await relay(
-        `/api/channels/${body.channelId}/connection`,
+      const deviceAuth = { deviceId: body.deviceId, deviceToken: token };
+      if (!batch) {
+        const connection = await relay(
+          `/api/channels/${body.channelId}/connection`,
+        );
+        await tx
+          .insert(licenseDevices)
+          .values(value)
+          .onConflictDoUpdate({
+            target: [licenseDevices.userId, licenseDevices.deviceId],
+            set: value,
+          });
+        return Response.json({
+          profile: buildRelayProfile(
+            body.channelId,
+            platform,
+            connection.streamKey,
+            deviceAuth,
+          ),
+        });
+      }
+      const relayChannels = (await relay("/api/channels")).channels as {
+        id: string;
+        name: string;
+      }[];
+      const targets = ownedRows
+        .slice(0, license.channelLimit)
+        .map((o) => relayChannels.find((c) => c.id === o.channelId))
+        .filter((c): c is { id: string; name: string } => !!c);
+      if (targets.length === 0)
+        return fail(404, "No active relay channels found for this account");
+      const profiles = await Promise.all(
+        targets.map(async (c) => {
+          const connection = await relay(`/api/channels/${c.id}/connection`);
+          return buildRelayProfile(
+            c.id,
+            platform,
+            connection.streamKey,
+            deviceAuth,
+          );
+        }),
       );
       await tx
         .insert(licenseDevices)
@@ -136,18 +222,7 @@ export async function licenseControl(
           target: [licenseDevices.userId, licenseDevices.deviceId],
           set: value,
         });
-      return Response.json({
-        profile: {
-          format: "signaldesk-connection-v1",
-          channelName: body.channelId,
-          host: platform.publicHost,
-          port: platform.srtPort,
-          viewerUrl: platform.publicWebUrl,
-          streamKey: connection.streamKey,
-          deviceId: body.deviceId,
-          deviceToken: token,
-        },
-      });
+      return Response.json({ profiles });
     });
   }
   if (!admin) return fail(403, "Only administrators can manage licenses");
@@ -427,15 +502,18 @@ export async function desktopLoginComplete(
     if (!session) return fail(404, "Desktop sign-in session not found");
     if (session.status !== "pending" || session.expiresAt <= new Date())
       return fail(410, "Desktop sign-in session expired. Start again in the desktop app.");
-    const [owner] = await tx
+    const ownedRows = await tx
       .select()
       .from(channelOwners)
-      .where(eq(channelOwners.channelId, channelId));
-    if (owner?.userId !== actor.id)
+      .where(eq(channelOwners.userId, actor.id));
+    if (!ownedRows.some((o) => o.channelId === channelId))
       return fail(403, "Channel does not belong to this account");
-    const channel = (await relay("/api/channels")).channels.find(
-      (c: any) => c.id === channelId,
-    );
+    const relayChannels = (await relay("/api/channels")).channels as {
+      id: string;
+      name: string;
+      policy?: { licenseRequired?: boolean };
+    }[];
+    const channel = relayChannels.find((c) => c.id === channelId);
     if (!channel) return fail(404, "Channel not found");
     const [license] = await tx
       .select()
@@ -511,16 +589,47 @@ export async function desktopLoginComplete(
     }
     const platform = await relay("/api/platform");
     const connection = await relay(`/api/channels/${channelId}/connection`);
-    const fallbackOrigin = new URL(process.env.BETTER_AUTH_URL!);
-    const profile = {
-      format: "signaldesk-connection-v1",
-      channelName: channelId,
-      host: platform.publicHost || fallbackOrigin.hostname,
-      port: platform.srtPort || 8890,
-      viewerUrl: platform.publicWebUrl || fallbackOrigin.origin,
-      streamKey: connection.streamKey,
-      ...(deviceAuth ?? {}),
-    };
+    const profile = buildRelayProfile(
+      channelId,
+      platform,
+      connection.streamKey,
+      deviceAuth,
+    );
+    const syncAll = body.syncAll !== false;
+    let profiles = [
+      buildRelayProfile(
+        channelId,
+        platform,
+        connection.streamKey,
+        deviceAuth,
+        channel.name,
+      ),
+    ];
+    if (syncAll) {
+      const limit = license ? license.channelLimit : sub?.channelLimit ?? 1;
+      const otherOwned = ownedRows
+        .map((o) => relayChannels.find((c) => c.id === o.channelId))
+        .filter(
+          (c): c is { id: string; name: string; policy?: { licenseRequired?: boolean } } =>
+            !!c &&
+            c.id !== channelId &&
+            (!!license || !c.policy?.licenseRequired),
+        )
+        .slice(0, Math.max(0, limit - 1));
+      const extraProfiles = await Promise.all(
+        otherOwned.map(async (c) => {
+          const conn = await relay(`/api/channels/${c.id}/connection`);
+          return buildRelayProfile(
+            c.id,
+            platform,
+            conn.streamKey,
+            deviceAuth,
+            c.name,
+          );
+        }),
+      );
+      profiles = [...profiles, ...extraProfiles];
+    }
     await tx
       .update(desktopLoginSessions)
       .set({
@@ -528,10 +637,15 @@ export async function desktopLoginComplete(
         userId: actor.id,
         payload: JSON.stringify({
           profile,
+          profiles,
           account: { name: actor.name, email: actor.email },
         }),
       })
       .where(eq(desktopLoginSessions.id, session.id));
-    return Response.json({ ok: true, channelName: channelId });
+    return Response.json({
+      ok: true,
+      channelName: channelId,
+      syncedCount: profiles.length,
+    });
   });
 }

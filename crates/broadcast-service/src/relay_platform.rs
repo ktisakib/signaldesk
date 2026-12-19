@@ -411,9 +411,16 @@ async fn proxy(
         .status(status)
         .header(header::CACHE_CONTROL, "no-store")
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
-    for name in [header::CONTENT_TYPE, header::LOCATION, header::SET_COOKIE] {
+    for name in [header::CONTENT_TYPE, header::SET_COOKIE] {
         for value in response.headers().get_all(&name) {
             builder = builder.header(&name, value);
+        }
+    }
+    for value in response.headers().get_all(header::LOCATION) {
+        if let Ok(location) = value.to_str() {
+            if location.starts_with('/') && !location.starts_with("//") {
+                builder = builder.header(header::LOCATION, value);
+            }
         }
     }
     let upstream = response.bytes_stream();

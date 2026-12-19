@@ -11,6 +11,7 @@ import type HlsPlayer from "hls.js";
 import {
   Activity,
   ArrowDownToLine,
+  ArrowLeftRight,
   ArrowRight,
   Camera,
   Check,
@@ -30,7 +31,6 @@ import {
   ListVideo,
   Loader2,
   MonitorPlay,
-  MoreHorizontal,
   Plus,
   Radio,
   RefreshCw,
@@ -115,6 +115,8 @@ export default function Studio() {
   const [importOpen, setImportOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [newChannelName, setNewChannelName] = useState("");
   const [notice, setNotice] = useState<{
     text: string;
     error?: boolean;
@@ -128,9 +130,15 @@ export default function Studio() {
     queue,
     settings,
     diagnostics,
+    channels,
+    activeChannelId,
     refresh,
     poll,
+    switchChannel,
+    createChannel,
+    deleteChannel,
   } = useStudio();
+  const activeChannel = channels.find((c) => c.id === activeChannelId);
   const live = connected && status?.state === "live";
   const active = status?.state === "live" || status?.state === "starting";
 
@@ -240,14 +248,32 @@ export default function Studio() {
             PRESSmoS<span className="brand-period">.</span>
           </span>
         </a>
-        <div className="workspace-picker">
-          <span className="channel-avatar">S</span>
+        <button
+          type="button"
+          className="workspace-picker"
+          aria-label="Switch channel context"
+          title="Switch channel context"
+          disabled={!connected}
+          onClick={() => setSwitcherOpen(true)}
+        >
+          <span className="channel-avatar">
+            {(settings?.channelName || activeChannel?.name || "S")
+              .trim()
+              .slice(0, 1)
+              .toUpperCase()}
+          </span>
           <div>
-            <strong>{settings?.channelName || "My channel"}</strong>
-            <span>Local workspace</span>
+            <strong>{settings?.channelName || activeChannel?.name || "My channel"}</strong>
+            <span>
+              {channels.length > 1
+                ? `${activeChannelId} · ${channels.length} channels`
+                : activeChannel?.configured
+                  ? `${activeChannelId} · Relay linked`
+                  : "Switch channel context"}
+            </span>
           </div>
-          <MoreHorizontal size={17} aria-hidden="true" />
-        </div>
+          <ArrowLeftRight size={15} aria-hidden="true" />
+        </button>
         <div className="nav-label">WORKSPACE</div>
         <nav>
           {pages.map(({ id, name, icon: Icon }) => (
@@ -313,7 +339,34 @@ export default function Studio() {
       <div className="main-shell">
         <header className="topbar">
           <div className="breadcrumb">
-            Workspace <ChevronRight size={14} />
+            <button
+              type="button"
+              onClick={() => setSwitcherOpen(true)}
+              disabled={!connected}
+              title="Switch channel context"
+              style={{
+                background: "#1c1d22",
+                border: "1px solid #30323a",
+                color: "#e4e4e7",
+                borderRadius: "6px",
+                padding: "3px 9px",
+                fontSize: "12px",
+                fontWeight: 600,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                cursor: connected ? "pointer" : "default",
+              }}
+            >
+              <span>{settings?.channelName || activeChannel?.name || "Channel"}</span>
+              {channels.length > 1 && (
+                <span style={{ color: "#939598", fontSize: "11px" }}>
+                  ({channels.length})
+                </span>
+              )}
+              <ArrowLeftRight size={12} style={{ color: "#ed1c24" }} />
+            </button>
+            <ChevronRight size={14} />
             <strong>{names[page]}</strong>
           </div>
           <div className="topbar-right">
@@ -797,6 +850,7 @@ export default function Studio() {
                     ))}
                   </div>
                   <Rundown
+                    key={`rundown-${activeChannelId}`}
                     items={queue}
                     disabled={!connected || busy}
                     loopQueue={settings?.loopQueue}
@@ -834,7 +888,7 @@ export default function Studio() {
             </section>
           )}
           <div hidden={page !== "live"}>
-            <LiveProduction />
+            <LiveProduction key={`live-${activeChannelId}`} />
           </div>
           {page === "output" && (
             <StreamSetup
@@ -844,14 +898,25 @@ export default function Studio() {
               connected={connected}
             />
           )}
-          {page === "relay" && <RelayConnection />}
-          {page === "graphics" && <BroadcastGraphics />}
+          {page === "relay" && (
+            <RelayConnection
+              key={`relay-${activeChannelId}`}
+              onOpenSwitcher={() => setSwitcherOpen(true)}
+            />
+          )}
+          {page === "graphics" && (
+            <BroadcastGraphics key={`graphics-${activeChannelId}`} />
+          )}
           {page === "schedule" && (
-            <SchedulePanel onQueue={() => setPage("queue")} />
+            <SchedulePanel
+              key={`schedule-${activeChannelId}`}
+              onQueue={() => setPage("queue")}
+            />
           )}
           {page === "settings" && (
             <>
               <ChannelSettings
+                key={`settings-${activeChannelId}`}
                 settings={settings}
                 disabled={!connected || busy || !!active}
                 onSave={(next) =>
@@ -959,6 +1024,154 @@ export default function Studio() {
           />
         </DialogContent>
       </Dialog>
+      <Dialog open={switcherOpen} onOpenChange={setSwitcherOpen}>
+        <DialogContent className="studio-dialog">
+          <DialogHeader>
+            <DialogTitle>Switch Channel Context</DialogTitle>
+            <DialogDescription>
+              Each channel keeps its own playout queue, graphics, schedule,
+              settings, and relay stream credentials on this single device.
+            </DialogDescription>
+          </DialogHeader>
+          {active && (
+            <p className="form-error" role="status">
+              Stop the active broadcast before switching to another channel.
+            </p>
+          )}
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "320px", overflowY: "auto" }}>
+            {channels.map((ch) => (
+              <div
+                key={ch.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "10px",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  background: ch.isActive ? "rgba(237, 28, 36, 0.1)" : "#16171b",
+                  border: `1px solid ${ch.isActive ? "rgba(237, 28, 36, 0.45)" : "#2c2d34"}`,
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: "13px", color: "#ffffff" }}>
+                      {ch.name}
+                    </strong>
+                    <code style={{ fontSize: "11px", color: "#939598" }}>
+                      {ch.id}
+                    </code>
+                    {ch.isActive && (
+                      <Badge variant="outline" style={{ fontSize: "10px", borderColor: "#ed1c24", color: "#ed1c24" }}>
+                        Active
+                      </Badge>
+                    )}
+                    {ch.configured && (
+                      <Badge variant="secondary" style={{ fontSize: "10px" }}>
+                        Relay linked
+                      </Badge>
+                    )}
+                  </div>
+                  <div style={{ fontSize: "11.5px", color: "#939598", marginTop: "3px" }}>
+                    {ch.queueCount} {ch.queueCount === 1 ? "program" : "programs"} ·{" "}
+                    {(ch.bitrateKbps / 1000).toFixed(1)} Mbps
+                    {ch.accountEmail ? ` · ${ch.accountEmail}` : ""}
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  {!ch.isActive && (
+                    <Button
+                      size="sm"
+                      disabled={!connected || busy || !!active}
+                      onClick={() =>
+                        void action(async () => {
+                          await switchChannel(ch.id);
+                          setSwitcherOpen(false);
+                        }, `Switched to channel "${ch.name}"`)
+                      }
+                    >
+                      Switch
+                    </Button>
+                  )}
+                  {(channels.length > 1 || ch.id !== "default") && !ch.isActive && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={!connected || busy || !!active}
+                      aria-label={`Remove channel ${ch.name}`}
+                      title="Remove channel context"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Remove local channel context "${ch.name}" (${ch.id})? Uploaded media files remain in your library.`,
+                          )
+                        ) {
+                          void action(
+                            () => deleteChannel(ch.id),
+                            `Removed channel "${ch.name}"`,
+                          );
+                        }
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <form
+            className="dialog-form"
+            style={{ borderTop: "1px solid #2c2d34", paddingTop: "14px", marginTop: "4px" }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const trimmed = newChannelName.trim();
+              if (!trimmed) return;
+              void action(async () => {
+                await createChannel(trimmed);
+                setNewChannelName("");
+                setSwitcherOpen(false);
+              }, `Created and switched to "${trimmed}"`);
+            }}
+          >
+            <label htmlFor="new-channel-name">Create local channel context</label>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <Input
+                id="new-channel-name"
+                value={newChannelName}
+                onChange={(e) => setNewChannelName(e.target.value)}
+                placeholder="e.g. Channel 2 Sports"
+                maxLength={100}
+                disabled={!connected || busy || !!active}
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={!connected || busy || !!active || !newChannelName.trim()}
+              >
+                <Plus size={14} /> Add
+              </Button>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "6px" }}>
+              <span className="form-hint" style={{ margin: 0 }}>
+                Need licensed relay channels? Sync from your web account.
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSwitcherOpen(false);
+                  setPage("relay");
+                }}
+              >
+                Broadcast & license <ArrowRight size={13} />
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={logsOpen} onOpenChange={setLogsOpen}>
         <DialogContent className="log-dialog">
           <DialogHeader>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowLeftRight,
   Check,
   CheckCircle2,
   Copy,
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { api, errorMessage, openExternalUrl } from "@/lib/api";
 import { useStudio } from "@/lib/store";
 import { readRelayProfile, relayStatusLabel } from "@/lib/relay";
+import { getSafePublicOrigin, isIpAddress } from "@/lib/tv";
 
 const DEFAULT_VIEWER_URL = "https://tv.pressmos.com";
 
@@ -45,11 +47,24 @@ interface StartLoginResponse {
 interface PollLoginResponse {
   status: "pending" | "completed" | "expired";
   config?: Connection;
+  syncedCount?: number;
+  activeChannelId?: string;
   error?: string;
 }
 
-export default function RelayConnection() {
-  const { connected } = useStudio();
+export default function RelayConnection({
+  onOpenSwitcher,
+}: {
+  onOpenSwitcher?: () => void;
+}) {
+  const {
+    connected,
+    status: studioStatus,
+    channels,
+    activeChannelId,
+    switchChannel,
+    refresh,
+  } = useStudio();
   const [draft, setDraft] = useState<Connection>({
     channelName: "",
     host: "",
@@ -66,6 +81,8 @@ export default function RelayConnection() {
   const [copied, setCopied] = useState(false);
   const [connectMethod, setConnectMethod] = useState<"web" | "file">("web");
   const [pendingLoginUrl, setPendingLoginUrl] = useState<string | null>(null);
+  const broadcastActive =
+    studioStatus?.state === "live" || studioStatus?.state === "starting";
 
   useEffect(() => {
     let cancelled = false;
@@ -110,14 +127,17 @@ export default function RelayConnection() {
 
     const timer = setInterval(() => {
       void api<PollLoginResponse>("/api/relay/login/poll", "POST", {})
-        .then((res) => {
+        .then(async (res) => {
           if (cancelled) return;
           if (res.status === "completed" && res.config) {
             setDraft(res.config);
             setPendingLoginUrl(null);
             setError("");
+            await refresh();
             setNotice(
-              `Connected to channel "${res.config.channelName}". You are ready to broadcast.`,
+              res.syncedCount && res.syncedCount > 1
+                ? `Synced ${res.syncedCount} channels to this device. Active channel: "${res.config.channelName}".`
+                : `Connected to channel "${res.config.channelName}". You are ready to broadcast.`,
             );
           } else if (res.status === "expired") {
             setPendingLoginUrl(null);
@@ -194,6 +214,7 @@ export default function RelayConnection() {
       const profile = readRelayProfile(await file.text());
       const saved = await api<Connection>("/api/relay/config", "PUT", profile);
       setDraft(saved);
+      await refresh();
     }, "Connection profile imported and saved.");
   }
 
@@ -205,7 +226,12 @@ export default function RelayConnection() {
     }
   }
 
-  const playback = `${(draft.viewerUrl || DEFAULT_VIEWER_URL).replace(/\/$/, "")}/streams/${draft.channelName}/index.m3u8`;
+  const safeViewerOrigin = getSafePublicOrigin(draft.viewerUrl) || DEFAULT_VIEWER_URL;
+  const playback = `${safeViewerOrigin}/streams/${draft.channelName}/index.m3u8`;
+  const maskedHost =
+    !draft.host || draft.host === "protected-relay" || isIpAddress(draft.host)
+      ? "Protected relay"
+      : draft.host;
 
   return (
     <div className="relay-layout" style={{ maxWidth: "980px", margin: "0 auto" }}>
@@ -257,7 +283,7 @@ export default function RelayConnection() {
                 <div style={{ fontSize: "12px", color: "#939598" }}>
                   {draft.accountEmail
                     ? `Signed in as ${draft.accountName || draft.accountEmail} (${draft.accountEmail})`
-                    : `Server: ${draft.host}:${draft.port} (SRT)`}
+                    : `Server: ${maskedHost}:${draft.port} (SRT)`}
                 </div>
               </div>
             </div>
@@ -310,7 +336,7 @@ export default function RelayConnection() {
                 TRANSMISSION RELAY
               </span>
               <strong style={{ fontSize: "13px", color: "#ffffff", fontFamily: "monospace" }}>
-                {draft.host}:{draft.port}
+                {maskedHost}:{draft.port}
               </strong>
             </div>
             <div>
@@ -389,9 +415,9 @@ export default function RelayConnection() {
 
             <Button
               variant="ghost"
-              disabled={busy || active}
+              disabled={busy || active || broadcastActive}
               onClick={() => {
-                if (window.confirm("Sign out and disconnect this channel?")) {
+                if (window.confirm("Disconnect relay credentials for this channel?")) {
                   void action(async () => {
                     await api("/api/relay/config", "DELETE");
                     setDraft({
@@ -401,13 +427,160 @@ export default function RelayConnection() {
                       viewerUrl: "",
                       configured: false,
                     });
-                  }, "Disconnected from relay channel.");
+                    await refresh();
+                  }, "Disconnected relay credentials for this channel.");
                 }
               }}
               style={{ marginLeft: "auto", color: "#939598", minHeight: "40px" }}
             >
-              <LogOut size={14} style={{ marginRight: "6px" }} /> Sign Out / Switch Channel
+              <LogOut size={14} style={{ marginRight: "6px" }} /> Disconnect Channel
             </Button>
+          </div>
+
+          <div
+            style={{
+              marginTop: "20px",
+              paddingTop: "16px",
+              borderTop: "1px solid #2c2d32",
+              display: "flex",
+              flexDirection: "column",
+              gap: "12px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+              <div>
+                <strong style={{ fontSize: "13px", color: "#ffffff" }}>
+                  Channel Contexts on This Installation ({channels.length})
+                </strong>
+                <p style={{ fontSize: "11.5px", color: "#939598", margin: "2px 0 0" }}>
+                  Installation ID: <code style={{ color: "#d4d4d8" }}>{installation || "…"}</code> · Switch channels without signing out.
+                </p>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!connected || busy || active || broadcastActive}
+                  onClick={() => void startWebLogin()}
+                  style={{ borderColor: "#34353c", color: "#e4e4e7" }}
+                >
+                  <RefreshCw size={13} style={{ marginRight: "5px" }} /> Sync Channels from Web
+                </Button>
+                <label
+                  htmlFor="relay-profile-add"
+                  style={{
+                    cursor: busy || active || broadcastActive ? "not-allowed" : "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    padding: "6px 10px",
+                    borderRadius: "6px",
+                    border: "1px solid #34353c",
+                    fontSize: "12px",
+                    color: "#e4e4e7",
+                  }}
+                >
+                  <FileCode size={13} /> Import Profile
+                  <input
+                    id="relay-profile-add"
+                    type="file"
+                    accept=".json,application/json"
+                    disabled={!connected || busy || active || broadcastActive}
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      void importProfile(file);
+                    }}
+                  />
+                </label>
+                {onOpenSwitcher && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={onOpenSwitcher}
+                    style={{ color: "#d4d4d8" }}
+                  >
+                    <ArrowLeftRight size={13} style={{ marginRight: "5px" }} /> Manage All
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {pendingLoginUrl && (
+              <div
+                style={{
+                  background: "#121214",
+                  border: "1px solid #34353c",
+                  borderRadius: "8px",
+                  padding: "12px 14px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12.5px", color: "#ffffff" }}>
+                  <Loader2 size={14} className="animate-spin" style={{ color: "#ed1c24" }} />
+                  <span>Waiting for channel sync in browser…</span>
+                </div>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => void openExternalUrl(pendingLoginUrl)}
+                    style={{ borderColor: "#34353c", color: "#e4e4e7" }}
+                  >
+                    Open Again
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => void cancelWebLogin()}
+                    style={{ color: "#939598" }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {channels.length > 1 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                {channels.map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    disabled={!connected || busy || active || broadcastActive || ch.id === activeChannelId}
+                    onClick={() =>
+                      void action(async () => {
+                        await switchChannel(ch.id);
+                      }, `Switched to channel "${ch.name}" (${ch.id}).`)
+                    }
+                    style={{
+                      padding: "6px 12px",
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                      fontWeight: ch.id === activeChannelId ? 650 : 500,
+                      background: ch.id === activeChannelId ? "rgba(237, 28, 36, 0.16)" : "#121214",
+                      border: `1px solid ${ch.id === activeChannelId ? "#ed1c24" : "#2c2d32"}`,
+                      color: ch.id === activeChannelId ? "#ffffff" : "#d4d4d8",
+                      cursor:
+                        ch.id === activeChannelId || active || broadcastActive
+                          ? "default"
+                          : "pointer",
+                    }}
+                  >
+                    {ch.name} <span style={{ color: "#71717a" }}>({ch.id})</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </article>
       ) : (
@@ -441,10 +614,21 @@ export default function RelayConnection() {
                   Connect Your Broadcaster Station
                 </h2>
                 <p style={{ fontSize: "12.5px", color: "#939598", margin: "2px 0 0" }}>
-                  Sign in through the PRESSmoS web portal to link your assigned TV channel and license.
+                  Sign in through the PRESSmoS web portal to link your assigned TV channels and license.
                 </p>
               </div>
             </div>
+            {channels.length > 1 && onOpenSwitcher && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onOpenSwitcher}
+                style={{ borderColor: "#34353c", color: "#e4e4e7" }}
+              >
+                <ArrowLeftRight size={13} style={{ marginRight: "5px" }} /> Switch Channel ({channels.length})
+              </Button>
+            )}
           </div>
 
           <div

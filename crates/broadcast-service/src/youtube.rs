@@ -95,6 +95,19 @@ pub(super) struct YoutubeRelay {
     runtime: Mutex<RelayRuntime>,
 }
 
+impl YoutubeRelay {
+    pub(super) async fn is_active(&self) -> bool {
+        self.runtime.lock().await.stop.is_some()
+    }
+
+    pub(super) async fn reset_idle_status(&self) {
+        let mut runtime = self.runtime.lock().await;
+        if runtime.stop.is_none() {
+            runtime.status = RelayStatus::default();
+        }
+    }
+}
+
 fn storage_error() -> ApiError {
     ApiError(
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -102,8 +115,8 @@ fn storage_error() -> ApiError {
     )
 }
 
-async fn load(home: &Path) -> Result<Option<SavedConfig>, ApiError> {
-    let path = home.join(CONFIG_FILE);
+async fn load(home: &Path, channel_id: &str) -> Result<Option<SavedConfig>, ApiError> {
+    let path = crate::channel_dir(home, channel_id)?.join(CONFIG_FILE);
     match tokio::fs::metadata(&path).await {
         Ok(metadata) if metadata.len() > 4096 => return Err(storage_error()),
         Ok(_) => {}
@@ -116,8 +129,12 @@ async fn load(home: &Path) -> Result<Option<SavedConfig>, ApiError> {
     Ok(Some(config))
 }
 
-async fn save(home: &Path, config: &SavedConfig) -> Result<(), ApiError> {
-    let temporary = home.join(format!(
+async fn save(home: &Path, channel_id: &str, config: &SavedConfig) -> Result<(), ApiError> {
+    let dir = crate::channel_dir(home, channel_id)?;
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|_| storage_error())?;
+    let temporary = dir.join(format!(
         ".youtube-{}-{}.tmp",
         std::process::id(),
         chrono::Utc::now().timestamp_micros()
@@ -139,7 +156,7 @@ async fn save(home: &Path, config: &SavedConfig) -> Result<(), ApiError> {
     file.write_all(&bytes).await.map_err(|_| storage_error())?;
     file.sync_all().await.map_err(|_| storage_error())?;
     drop(file);
-    tokio::fs::rename(temporary, home.join(CONFIG_FILE))
+    tokio::fs::rename(temporary, dir.join(CONFIG_FILE))
         .await
         .map_err(|_| storage_error())?;
     pending.keep = true;
@@ -147,7 +164,8 @@ async fn save(home: &Path, config: &SavedConfig) -> Result<(), ApiError> {
 }
 
 async fn get_config(State(state): State<Arc<AppState>>) -> ApiResult<PublicConfig> {
-    let config = load(&state.home).await?;
+    let channel_id = crate::active_channel_id(&state).await?;
+    let config = load(&state.home, &channel_id).await?;
     Ok(Json(PublicConfig::from(config.as_ref())))
 }
 
@@ -169,7 +187,8 @@ async fn put_config(
             "Stop sending to YouTube before changing the connection",
         ));
     }
-    let previous = load(&state.home).await?;
+    let channel_id = crate::active_channel_id(&state).await?;
+    let previous = load(&state.home, &channel_id).await?;
     let config = SavedConfig {
         channel_name: body.channel_name.trim().to_string(),
         stream_key: body
@@ -179,7 +198,7 @@ async fn put_config(
             .ok_or_else(|| invalid("Paste a YouTube stream key first"))?,
     };
     config.validate()?;
-    save(&state.home, &config).await?;
+    save(&state.home, &channel_id, &config).await?;
     Ok(Json(PublicConfig::from(Some(&config))))
 }
 
@@ -190,7 +209,9 @@ async fn clear_config(State(state): State<Arc<AppState>>) -> ApiResult<PublicCon
             "Stop sending to YouTube before removing the connection",
         ));
     }
-    match tokio::fs::remove_file(state.home.join(CONFIG_FILE)).await {
+    let channel_id = crate::active_channel_id(&state).await?;
+    let path = crate::channel_dir(&state.home, &channel_id)?.join(CONFIG_FILE);
+    match tokio::fs::remove_file(path).await {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return Err(storage_error()),
@@ -210,7 +231,8 @@ async fn start(State(state): State<Arc<AppState>>) -> ApiResult<Value> {
             "Start the local channel before sending it to YouTube",
         ));
     }
-    let config = load(&state.home)
+    let channel_id = crate::active_channel_id(&state).await?;
+    let config = load(&state.home, &channel_id)
         .await?
         .ok_or_else(|| invalid("Connect a YouTube channel first"))?;
     let port = settings(&state).await?.rtsp_port;
@@ -472,17 +494,27 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(
-            load(&state.home).await.unwrap().unwrap().stream_key,
+            load(&state.home, crate::DEFAULT_CHANNEL_ID)
+                .await
+                .unwrap()
+                .unwrap()
+                .stream_key,
             TEST_KEY
         );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(
-                std::fs::metadata(state.home.join(CONFIG_FILE))
-                    .unwrap()
-                    .permissions()
-                    .mode()
+                std::fs::metadata(
+                    state
+                        .home
+                        .join("channels")
+                        .join(crate::DEFAULT_CHANNEL_ID)
+                        .join(CONFIG_FILE)
+                )
+                .unwrap()
+                .permissions()
+                .mode()
                     & 0o077,
                 0
             );
@@ -495,7 +527,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let saved = load(&state.home).await.unwrap().unwrap();
+        let saved = load(&state.home, crate::DEFAULT_CHANNEL_ID)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(saved.channel_name, "Renamed channel");
         assert_eq!(saved.stream_key, TEST_KEY);
         assert_eq!(
@@ -557,8 +592,16 @@ mod tests {
                 .0,
             StatusCode::OK
         );
-        assert!(load(&state.home).await.unwrap().is_none());
-        assert!(!state.home.join(CONFIG_FILE).exists());
+        assert!(load(&state.home, crate::DEFAULT_CHANNEL_ID)
+            .await
+            .unwrap()
+            .is_none());
+        assert!(!state
+            .home
+            .join("channels")
+            .join(crate::DEFAULT_CHANNEL_ID)
+            .join(CONFIG_FILE)
+            .exists());
         state.db.close().await;
         tokio::fs::remove_dir_all(&state.home).await.unwrap();
     }
